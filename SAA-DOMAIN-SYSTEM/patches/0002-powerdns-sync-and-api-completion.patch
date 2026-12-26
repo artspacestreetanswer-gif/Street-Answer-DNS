@@ -1,0 +1,980 @@
+From: Street Answer Artspace
+Subject: [PATCH 0.2.0] Complete API record updates, BIND export, and PowerDNS synchronization
+
+This patch upgrades the 0.1.0 baseline to 0.2.0. It adds DNS record updates,
+authenticated BIND zone export, safe PowerDNS synchronization, recursive DNS
+TXT ownership verification, login throttling, session and database hardening,
+dashboard operations, regression tests, and updated documentation.
+
+Apply from the repository root:
+  patch -p1 < patches/0002-powerdns-sync-and-api-completion.patch
+
+Reverse:
+  patch -R -p1 < patches/0002-powerdns-sync-and-api-completion.patch
+
+diff -ruN '--exclude=0002-powerdns-sync-and-api-completion.patch' /tmp/saa-v010/SAA-DOMAIN-SYSTEM/.env.example ./.env.example
+--- a/.env.example	2026-12-26 06:08:36.000000000 +0000
++++ b/.env.example	2026-12-26 06:20:48.619852039 +0000
+@@ -7,6 +7,9 @@
+ SAA_BOOTSTRAP_USER=founder
+ SAA_BOOTSTRAP_PASSWORD=CHANGE_THIS_BEFORE_FIRST_RUN
+ SAA_ALLOWED_ORIGINS=http://127.0.0.1:8080
+-POWERDNS_API_URL=http://127.0.0.1:8081
++SAA_DNS_RESOLVERS=1.1.1.1,8.8.8.8
++SAA_COOKIE_SECURE=true
++POWERDNS_API_URL=http://powerdns:8081
+ POWERDNS_API_KEY=
+ POWERDNS_SERVER_ID=localhost
++POWERDNS_NAMESERVERS=
+diff -ruN '--exclude=0002-powerdns-sync-and-api-completion.patch' /tmp/saa-v010/SAA-DOMAIN-SYSTEM/BUILD-MANIFEST.json ./BUILD-MANIFEST.json
+--- a/BUILD-MANIFEST.json	2026-12-26 06:08:36.000000000 +0000
++++ b/BUILD-MANIFEST.json	2026-12-26 06:21:09.384783602 +0000
+@@ -1,47 +1,50 @@
+ {
+   "project": "SAA-DOMAIN-SYSTEM",
+-  "version": "0.1.0",
++  "version": "0.2.0",
++  "release_date": "2026-12-26",
+   "files": {
+-    "README.md": "3c75120974bc1924fe555aa3a1764b61f4d1b069a4d74059f027cc8e9a5b2d75",
+-    "LICENSE": "6e925f51d75cc8611ab9c7f58f9dd770746b9788d29bee55b55b2e080ce2632f",
+-    "CHANGELOG.md": "3066ec737a65e446143e14561fb59a295e819267febe67a1d5652bcf844e5c92",
+-    "ROADMAP.md": "eb5a1ed688f3e66a4a89d1c2ba8d26d7e117504dc393e3d76edb31421bc44c57",
+-    "SECURITY.md": "80277e98fe8192aa709da0329ad8ecf2d87fde5101587fa4afcae086038f5195",
+-    "CONTRIBUTING.md": "263af919ef141c4f8545a4715aad2b34b0a938f0c7f6b48f491b63fa8c2807cf",
++    ".env.example": "62c32c086e2a9f52d456d8959b7f7916d1c5f276a4d22261029970cfd1f6bcc7",
+     ".gitignore": "0612d0e1cff26dc5df3d82efc79adff3262889df16348a115eeebd298a65be89",
+-    ".env.example": "bb92d65e6e1e7ccb33cc5a45976b501b108ecf2ba355144dda24a2135488a373",
+-    "requirements.txt": "e996970bed54714952c5068eb95052624bb995ed08052618ea433617bb659d59",
+-    "Makefile": "5589ba530ba19e60fd8f57c0d685551655697b3377711039ac34dc93771a4578",
+-    "docker-compose.yml": "ed5b46acb8b826ef5c8fc9b327763d5913d1295991bb2b065672e0c32d9ed7b7",
++    "CHANGELOG.md": "2357c5a5dc1b6d01815b421f1912dc6d08fbda5ef2534dae9ef1c4a3d2d4935e",
++    "CONTRIBUTING.md": "263af919ef141c4f8545a4715aad2b34b0a938f0c7f6b48f491b63fa8c2807cf",
+     "Dockerfile": "3798e329777cebc4c43efccb9bb391e14f0eea1c199348e5804e0c2948d06f37",
+-    "saa_domain/__init__.py": "91447944015cec709e8aa7655f7e9d64e1e4508e7023a57fe3746911c0fc6fed",
+-    "saa_domain/__main__.py": "a59a7fb1711616782b6bc6fcf958fd2dfebcc3afc910f8c009ae531903e7432d",
+-    "saa_domain/db.py": "c972edbc5743d09bd1d87115217106f8cc5db750f69bfb91f8725a6b0586cf86",
+-    "saa_domain/security.py": "f1a130374e46463c54bde3ebb9e819474439886ed1b48624479bf6d03dfc4f37",
+-    "saa_domain/validation.py": "0b95456d3ee82ffcf33916dbdacffba636cf9adb3fbe1753276dad8f05105b79",
+-    "saa_domain/dns.py": "b95a65fa724b0328cdc534ff8ec883e5dedeb9d3d7d69fa3cc9e7acab712e299",
+-    "saa_domain/server.py": "27e1afb97ed34939aaa10417e013fee917cece84f9b47cc68931416333739803",
++    "LICENSE": "6e925f51d75cc8611ab9c7f58f9dd770746b9788d29bee55b55b2e080ce2632f",
++    "Makefile": "5589ba530ba19e60fd8f57c0d685551655697b3377711039ac34dc93771a4578",
++    "README.md": "018c09ee4ea98a521ba69ddee324fadb57068e3b6c4f54cb476342098f4d37b0",
++    "ROADMAP.md": "58f3a764cd406bbaecfaf0f16ddefab0911df34fb9334ec76797799fd13143b0",
++    "SECURITY.md": "80277e98fe8192aa709da0329ad8ecf2d87fde5101587fa4afcae086038f5195",
++    "WORK-CHECKLIST.md": "dff7f0c2206b0b5b9bb43b630a26c5b366b3f8b09b7883f2c6ac39a34331bbc9",
++    "apps/dashboard/app.js": "e9c3e985b25c12b59516cb2cd162f1e66e0e65313f5f673b1e81acc6822d3147",
+     "apps/dashboard/index.html": "9d0db2648852a8f8d327c25ce361bee27bafe1a63b62fefaabc296422fc19f8d",
+     "apps/dashboard/style.css": "5942a2592146b937b15fd776d98174f966b0c348720d2063ec2cd2bb1dce5fa0",
+-    "apps/dashboard/app.js": "d8a6b4625b429cfcdac264ac1fc15959a3da4ecbd94301e3c5851c7f95a25bc4",
+-    "scripts/backup.py": "fb35bec3b2a998dfc20213b1aebffcf2d34ab0bc07fb552536515b747009fab2",
+-    "infrastructure/dns/pdns.conf": "6427ef27ef2c19bb8fdc2e82f8e4c516329b6fcf038ef4803dd488d988a1e06c",
+-    "infrastructure/dns/README.md": "c200eb1c8397a350aa1ebb876d373f603492d694872fcae7cafe9f46a6e3b6a4",
+-    "infrastructure/proxy/Caddyfile": "f1918ef54507745ea77123c85a6cc7078481ef9bb8c7cb8ccc0fde89294e8086",
+-    "infrastructure/deployment/systemd.service": "4cceb1843dc439e4865a731340e810cfb38b415a0c31d4b752b35a8327541ad3",
++    "docker-compose.yml": "ed5b46acb8b826ef5c8fc9b327763d5913d1295991bb2b065672e0c32d9ed7b7",
+     "docs/ARCHITECTURE.md": "407691ea4c3ae6157012dd9c155340926e810bc64281164dd1dbaaea57922898",
++    "docs/BACKUP-RESTORE.md": "57654947d4edbd66e29b825bd33144e16b3d293508776b7be5caf85b35e10d82",
++    "docs/DEPLOYMENT.md": "9d348e62985cbd429f8eac2cf9f31ebb86680b951211b9b7afc64413bd22fc4e",
+     "docs/DNS-DESIGN.md": "ea2975143df4342e4088152f4514042f8f215633e59938054e5974d9a429d388",
+     "docs/DOMAIN-DELEGATION.md": "3553930d4b8a53813c32d23996ffe1bae27431af65a877a9ccfd0959583992f1",
+     "docs/NAMESERVER-SETUP.md": "5d11a9d3f02d1c3d1510aa63b1897c634cbc813210b55329ba9f657cf02cd156",
+-    "docs/SECURITY.md": "d7f013df9d701171ef52ef2649aa20680e6061632f6759b01c6942265e94b41f",
+-    "docs/DEPLOYMENT.md": "9d348e62985cbd429f8eac2cf9f31ebb86680b951211b9b7afc64413bd22fc4e",
+-    "docs/BACKUP-RESTORE.md": "57654947d4edbd66e29b825bd33144e16b3d293508776b7be5caf85b35e10d82",
++    "docs/PATCH-MANAGEMENT.md": "f87e51ebfbda7ccca1cfa6c5f65e55232829305d61ae8d86e1a575e19e5e1cf8",
++    "docs/POWERDNS-SYNC.md": "454b3c34681c4b1e6cf83757546ac800828c6d0e2c5d5f693695725ad0b1b707",
++    "docs/SECURITY.md": "5fabdb021a63a828c44613515839ef90501c6cc109c2997f35ca434ea40dc78d",
+     "docs/TROUBLESHOOTING.md": "49b295c877b26e3d19f8abcab6eee23a852abf1d6282a90dd69c3aaeefef1f84",
+-    "tests/test_validation.py": "11306571414f99b27950850a6169fc9906ccf617286ee4c5d9e6c35fd0048573",
+-    "tests/test_security.py": "30698a2c2a1ffe14c902a2ef02420605320471c461262067400baeb667c24bc7",
+-    "tests/test_dns.py": "c04df53c7bed7710f5b538e87b0883b82bb42d25c668b396efec20af85adcd80",
+-    "tests/test_api.py": "599a022f3e1b5764d2fe7f87458c80e89c9714d14f745d5904f00cf09775e68a",
++    "infrastructure/deployment/systemd.service": "4cceb1843dc439e4865a731340e810cfb38b415a0c31d4b752b35a8327541ad3",
++    "infrastructure/dns/README.md": "c200eb1c8397a350aa1ebb876d373f603492d694872fcae7cafe9f46a6e3b6a4",
++    "infrastructure/dns/pdns.conf": "6427ef27ef2c19bb8fdc2e82f8e4c516329b6fcf038ef4803dd488d988a1e06c",
++    "infrastructure/proxy/Caddyfile": "f1918ef54507745ea77123c85a6cc7078481ef9bb8c7cb8ccc0fde89294e8086",
+     "patches/0001-initial-release.patch": "47f6926be0b095feb51b3383415e4e89a62618474b60fc2b1ddbe95e3b4f9e57",
+-    "docs/PATCH-MANAGEMENT.md": "f87e51ebfbda7ccca1cfa6c5f65e55232829305d61ae8d86e1a575e19e5e1cf8"
++    "requirements.txt": "e996970bed54714952c5068eb95052624bb995ed08052618ea433617bb659d59",
++    "saa_domain/__init__.py": "91447944015cec709e8aa7655f7e9d64e1e4508e7023a57fe3746911c0fc6fed",
++    "saa_domain/__main__.py": "a59a7fb1711616782b6bc6fcf958fd2dfebcc3afc910f8c009ae531903e7432d",
++    "saa_domain/db.py": "15a3d694d24f8a65355b9354019a6424bb374d4a16bc5444dd06811df457220d",
++    "saa_domain/dns.py": "bfd40a1dac5e5fd7fa7e25140a99f9123dbf46c59dc41eaacb0ede0770441d16",
++    "saa_domain/security.py": "3ade2b131dcd354fbd2a0dc5f9a9a6f3041a9695e7568dafc4b59d51013f62c8",
++    "saa_domain/server.py": "7d800e6457fae89b34b41b1096b50942a27892a64300df1835de872cdc61300e",
++    "saa_domain/validation.py": "7ee1e91a57312eb31e9eca09f69ae2bd39471d795835517d9d2b5c6082a4168a",
++    "scripts/backup.py": "fb35bec3b2a998dfc20213b1aebffcf2d34ab0bc07fb552536515b747009fab2",
++    "tests/test_api.py": "fb28aba8ed539534b556d0e8783f36c24bd9c8812c062a7272884c343a516941",
++    "tests/test_dns.py": "7b3bfee86314c54f122e9ed41180ec1b78570738017e02d6444f537ad9390467",
++    "tests/test_security.py": "4c1944eb6fb0221a16a66c81a2320442b4646bac4c00ee3093ff5f2335477e7a",
++    "tests/test_validation.py": "1314ccc453d469abf062ca61c6d7382abf34aef651b4d181a295f2ee4cb8a8e0"
+   }
+-}
+\ No newline at end of file
++}
+diff -ruN '--exclude=0002-powerdns-sync-and-api-completion.patch' /tmp/saa-v010/SAA-DOMAIN-SYSTEM/CHANGELOG.md ./CHANGELOG.md
+--- a/CHANGELOG.md	2026-12-26 06:08:36.000000000 +0000
++++ b/CHANGELOG.md	2026-12-26 06:20:48.620273065 +0000
+@@ -1,5 +1,18 @@
+ # Changelog
+ 
+-## 0.1.0 — 2026-12-26
+-- Initial complete repository: Python standard-library management control plane, SQLite schema, authentication/RBAC, domain and DNS record management, ownership TXT verification, audit logs, BIND export, PowerDNS adapter, Caddy and Docker deployment templates, tests and operational documentation.
+-- Explicitly documents external prerequisites and features not yet activated in public infrastructure.
++## 0.2.0 — 2026-12-26
++- Added DNS record update API with owner/type/content/TTL validation and zone serial bump.
++- Added authenticated BIND zone-file export endpoint.
++- Added explicit PowerDNS synchronization endpoint for verified domains.
++- PowerDNS synchronization now creates missing zones, uses fully qualified RRset names, quotes TXT data, and removes only stale RRsets previously managed by SAA while preserving pre-existing external records, SOA, and default apex NS. Managed RRset ownership is persisted in SQLite.
++- Added regression tests for API updates, exports, PowerDNS create/sync, and stale RRset cleanup.
++- Added real DNS TXT challenge lookup and verification using system/configured recursive resolvers.
++- Normalized DNS target names for CNAME, NS, PTR, MX, and SRV records; tightened numeric validation.
++- Serialized SQLite operations across request threads.
++- Fixed a probabilistic session-authentication failure caused by splitting signed tokens at the wrong separator when signature bytes contained a period; added 200 round-trip regression cases.
++- Added persistent per-username login throttling with a 15-minute lockout after eight failures.
++- Updated dashboard to verify TXT records, edit/delete records, export zones, and trigger PowerDNS sync.
++- Corrected Docker Compose PowerDNS API addressing and project documentation.
++
++## 0.1.0 — initial baseline
++- Initial management API, dashboard, SQLite schema, security primitives, DNS validation, BIND export helper, and deployment templates.
+diff -ruN '--exclude=0002-powerdns-sync-and-api-completion.patch' /tmp/saa-v010/SAA-DOMAIN-SYSTEM/README.md ./README.md
+--- a/README.md	2026-12-26 06:08:36.000000000 +0000
++++ b/README.md	2026-12-26 06:20:48.620129087 +0000
+@@ -2,7 +2,7 @@
+ 
+ Independent public-domain and DNS operations control plane for Street Answer Artspace.
+ 
+-**Status:** functional management API + responsive dashboard + SQLite persistence + PowerDNS-compatible adapter/configuration + Caddy routing templates. Public authority is **not active** until SAA has a registered/delegated domain, stable public IPs, reachable servers, and registrar-side NS delegation.
++**Status:** early operational control-plane release. Local management API, dashboard, SQLite persistence, BIND export, and optional PowerDNS zone-sync adapter are implemented and tested. Public authoritative DNS is **not active** until SAA has a registered/delegated domain, stable public IPs, reachable servers, and registrar-side NS delegation.
+ 
+ ## Design principles
+ - Open-source, self-hostable, provider-neutral control plane.
+@@ -13,14 +13,14 @@
+ - Dashboard and API are not a registrar and cannot create a registrable TLD.
+ 
+ ## Implemented
+-- Password-based bootstrap admin, scrypt password hashes, signed HttpOnly session cookie.
+-- RBAC (`admin`, `operator`, `viewer`), CSRF token for state-changing browser requests, API bearer token support.
+-- Rate limiting, input validation, security headers, audit log.
+-- Domain inventory, DNS zones and record CRUD, ownership TXT challenge generation/verification.
++- Password-based bootstrap admin, scrypt password hashes, signed HttpOnly session cookie (Secure configurable).
++- RBAC (`admin`, `operator`, `viewer`) and CSRF token for state-changing requests.
++- Persistent per-username login throttling, input validation, security headers, and audit log.
++- Domain inventory, DNS zones and record create/read/update/delete APIs, and DNS TXT challenge verification through a configured recursive resolver.
+ - DNS record validation for A, AAAA, CNAME, MX, TXT, NS, CAA, SRV, PTR.
+-- Zone serial generation and BIND zone-file export.
+-- PowerDNS API adapter (optional) and authoritative server configuration templates.
+-- Domain/zone backup and restore, health endpoint, propagation-check helper.
++- Zone serial generation and authenticated BIND zone-file export.
++- Optional PowerDNS API synchronization endpoint (`POST /api/domains/{id}/sync`) with safe stale-RRset cleanup limited to RRsets previously managed by SAA. Existing external RRsets are preserved. Requires a verified domain and configured PowerDNS API credentials.
++- Domain/zone backup and additive restore, and health endpoint.
+ - Caddy reverse-proxy template with automatic HTTPS.
+ - Unit/API tests runnable with Python standard library.
+ 
+@@ -28,8 +28,8 @@
+ - No registrar integration or domain purchase/registration.
+ - No ICANN/IANA TLD delegation.
+ - No public nameserver is provisioned by this repository.
+-- DNSSEC signing/key lifecycle and automated parent DS publication require operational DNS infrastructure and are not falsely marked complete.
+-- AXFR/IXFR + TSIG are documented/configured as an infrastructure stage; actual transfer must be tested between two independently reachable authoritative servers.
++- DNSSEC signing/key lifecycle and automated parent DS publication are not implemented.
++- AXFR/IXFR + TSIG are not implemented; they remain an infrastructure and engineering stage. Actual transfer must be tested between two independently reachable authoritative servers.
+ - External DNS propagation, public TLS issuance, and multi-server failover cannot be validated in a local test environment.
+ 
+ ## Requirements
+@@ -50,7 +50,7 @@
+ pip install -r requirements.txt
+ python -m saa_domain
+ ```
+-Open `http://127.0.0.1:8080`. The first-run admin is created from `SAA_BOOTSTRAP_USER` and `SAA_BOOTSTRAP_PASSWORD`. Change/remove the bootstrap password after initialization.
++Open `http://127.0.0.1:8080`. For this local HTTP-only quick start, set `SAA_COOKIE_SECURE=false` in `.env` first; keep it `true` behind HTTPS. The first-run admin is created from `SAA_BOOTSTRAP_USER` and `SAA_BOOTSTRAP_PASSWORD`. Change/remove the bootstrap password after initialization.
+ 
+ For a no-third-party-dependency mode:
+ ```sh
+@@ -83,10 +83,23 @@
+ 8. Verify externally with `dig +trace`, `dig @NS_IP SOA domain`, and DNSSEC tools after DNSSEC is enabled.
+ 
+ ## Configuration
+-See `.env.example`. Never commit `.env`, private keys, TSIG secrets, API tokens, or database files.
++See `.env.example`. For local HTTP development set `SAA_COOKIE_SECURE=false`; for HTTPS production keep it `true`. Set `SAA_DNS_RESOLVERS` to comma-separated resolver IPs if system resolver discovery is unsuitable. In Docker Compose, `POWERDNS_API_URL` should use `http://powerdns:8081`; when running the app directly on the host, set it to the host-reachable PowerDNS API URL. Set `POWERDNS_API_URL`, `POWERDNS_API_KEY`, and `POWERDNS_SERVER_ID` before using the sync endpoint. `POWERDNS_NAMESERVERS` is optional; if blank, the app proposes `ns1.{domain}` and `ns2.{domain}` for each zone. Those names still require real server IPs and registrar glue/delegation before public use. Never commit `.env`, private keys, TSIG secrets, API tokens, or database files.
+ 
+ ## Security
+ See `SECURITY.md` and `docs/SECURITY.md`. Bind the administration interface to localhost or a trusted private network; expose it only through HTTPS and strong authentication. Do not expose the PowerDNS API publicly.
+ 
++## API quick reference
++All routes except `/api/health` and `/api/login` require a session. State-changing requests require `X-CSRF-Token` from `/api/me`.
++
++- `POST /api/login` — create a session; eight failed attempts in 15 minutes trigger a 15-minute account lockout.
++- `GET /api/domains` / `POST /api/domains` — list/create domains.
++- `GET /api/domains/{id}` — domain, zone, and records.
++- `POST /api/domains/{id}/verify` — query `_saa-verify` TXT through a configured recursive resolver and verify the stored challenge.
++- `POST /api/domains/{id}/records` — create a record.
++- `PUT /api/records/{id}` / `DELETE /api/records/{id}` — update/delete a record.
++- `GET /api/domains/{id}/export` — download a BIND zone file.
++- `POST /api/domains/{id}/sync` — synchronize a verified zone to PowerDNS.
++- `GET /api/audit` — recent audit events.
++
+ ## Roadmap
+ See `ROADMAP.md`. Feature status is also available from `GET /api/health`.
+diff -ruN '--exclude=0002-powerdns-sync-and-api-completion.patch' /tmp/saa-v010/SAA-DOMAIN-SYSTEM/ROADMAP.md ./ROADMAP.md
+--- a/ROADMAP.md	2026-12-26 06:08:36.000000000 +0000
++++ b/ROADMAP.md	2026-12-26 06:20:10.311309803 +0000
+@@ -1,27 +1,41 @@
+-# Roadmap
++# Roadmap and release checklist
+ 
+-## Completed in 0.1.0 (software scope)
+-- [x] SQLite schema and automatic migrations
+-- [x] Authentication, scrypt password storage, signed sessions, CSRF
+-- [x] RBAC roles and protected API routes
+-- [x] Domain inventory and TXT ownership challenge workflow
+-- [x] DNS zone and record management with validation
+-- [x] Serial generation and BIND zone export
+-- [x] Audit log, health endpoint, backup/restore
+-- [x] Dashboard connected to API
+-- [x] PowerDNS API adapter and deployment templates
+-- [x] Unit/API tests and documentation
++## Completed in 0.2.0 (local software scope)
++- [x] SQLite persistence and bootstrap initialization
++- [x] Scrypt password hashes, signed HttpOnly sessions, RBAC, CSRF protection
++- [x] Domain inventory and recursive-resolver TXT challenge verification
++- [x] DNS record create/read/update/delete API with input validation
++- [x] CNAME coexistence checks and monotonic zone serial updates
++- [x] BIND zone-file export endpoint
++- [x] PowerDNS API adapter with create-if-missing, RRset replacement, and stale-RRset cleanup
++- [x] Explicit authenticated PowerDNS sync endpoint; domain must be marked verified first
++- [x] Persist managed RRset ownership and only delete stale RRsets previously managed by SAA
++- [x] Send fully qualified RRset names and quote TXT RDATA for PowerDNS
++- [x] Audit events for record changes and DNS synchronization
++- [x] Dashboard, health endpoint, backup/restore, deployment templates
++- [x] DNS TXT challenge verification through configured/system recursive resolvers
++- [x] DNS target normalization and SQLite thread-safety lock
++- [x] Signed-session parser hardening with regression tests
++- [x] Unit/API tests and source compilation checks
+ 
+-## Next — requires operator / infrastructure
++## Remaining engineering work
++- [x] Add persistent per-username login throttling
++- [ ] Add administrator/user management APIs and edge per-IP rate limiting
++- [ ] Add zone export/import validation and safe serial/TTL policy tests
++- [ ] Add PowerDNS integration tests against a real disposable authoritative instance
++- [ ] Add persisted last-sync status and a retry queue so failed syncs are visible/recoverable
++- [ ] Add configurable apex SOA/NS policy and validate generated zone files with `named-checkzone`
++- [ ] Implement DNSSEC signing/key lifecycle and parent DS workflow
++- [ ] Implement TSIG-protected AXFR/IXFR and secondary nameserver operations
++
++## External infrastructure prerequisites
+ - [ ] Deploy primary authoritative DNS on a public Linux host with static public IPv4/IPv6
+ - [ ] Deploy secondary authoritative DNS on a separately routed host/provider/network
+-- [ ] Configure TSIG and validate AXFR/IXFR in both directions as applicable
++- [ ] Configure firewall for authoritative DNS TCP/UDP 53; keep PowerDNS API private
+ - [ ] Register/obtain a public domain and configure registrar NS delegation/glue
+-- [ ] Verify propagation from independent public resolvers and authoritative vantage points
+-- [ ] Enable DNSSEC signing and publish DS at parent registry; test rollover and recovery
+-- [ ] Configure real TLS termination and external uptime monitoring
+-- [ ] Add PostgreSQL adapter only when concurrent operational scale requires it
+-- [ ] Add automated expiry/renewal reminders (requires reliable scheduler and verified registrar data)
++- [ ] Verify authoritative answers and propagation from independent networks/resolvers
++- [ ] Enable DNSSEC and publish DS at the parent registry after signing is verified
++- [ ] Configure TLS termination and external uptime monitoring for the management dashboard
+ 
+ ## Release rule
+-Never mark public DNS, domain ownership, TLS, DNSSEC, redundancy, or propagation as complete based only on local tests.
++Never mark public DNS, domain ownership, TLS, DNSSEC, redundancy, or propagation complete based only on local tests. The `verify` API queries `_saa-verify` through a recursive resolver. This is a resolver-based ownership check, not proof of parent-zone delegation or global propagation; validate independently before production.
+diff -ruN '--exclude=0002-powerdns-sync-and-api-completion.patch' /tmp/saa-v010/SAA-DOMAIN-SYSTEM/WORK-CHECKLIST.md ./WORK-CHECKLIST.md
+--- a/WORK-CHECKLIST.md	1970-01-01 00:00:00.000000000 +0000
++++ b/WORK-CHECKLIST.md	2026-12-26 06:20:10.311353800 +0000
+@@ -0,0 +1,31 @@
++# SAA-DOMAIN-SYSTEM work checklist
++
++## Current milestone: 0.2.0 — management API and PowerDNS sync
++
++### Completed
++- [x] Add DNS record update endpoint.
++- [x] Add authenticated BIND zone export endpoint.
++- [x] Add explicit PowerDNS zone synchronization endpoint.
++- [x] Create missing PowerDNS zones and replace desired RRsets.
++- [x] Remove only SAA-managed stale RRsets; preserve pre-existing external RRsets.
++- [x] Persist managed RRset ownership and send PowerDNS fully qualified owner names.
++- [x] Require domain status `verified` before authoritative sync.
++- [x] Add API and adapter tests for record update, export, create/sync, and stale cleanup.
++- [x] Update README and roadmap to distinguish implemented features from external prerequisites.
++- [x] Verify TXT challenge through configured/system recursive DNS resolvers.
++- [x] Normalize DNS target names and enforce MX/SRV numeric bounds.
++- [x] Serialize SQLite operations across threaded HTTP requests.
++- [x] Fix signed-session parsing edge case and add 200 round-trip regression cases.
++- [x] Update dashboard with verification, edit/delete, BIND export, and PowerDNS sync actions.
++
++### Remaining
++- [ ] Add persisted last-sync status, retries, and failure recovery (managed RRset ownership is already persisted).
++- [ ] Add real PowerDNS container integration tests.
++- [x] Implement persistent per-username login throttling.
++- [ ] Add administrator/user management APIs and edge per-IP rate limiting.
++- [ ] Validate exported zones using an authoritative DNS parser/checker.
++- [ ] Implement DNSSEC and secondary nameserver / TSIG / AXFR/IXFR.
++- [ ] Complete public deployment and external propagation tests only after infrastructure exists.
++
++### Next action
++Add DNS TXT timeout/malformed-response and live resolver integration tests, then add persisted sync status and a retry queue for failed PowerDNS operations. Keep public authority disabled until external infrastructure is proven.
+diff -ruN '--exclude=0002-powerdns-sync-and-api-completion.patch' /tmp/saa-v010/SAA-DOMAIN-SYSTEM/apps/dashboard/app.js ./apps/dashboard/app.js
+--- a/apps/dashboard/app.js	2026-12-26 06:08:36.000000000 +0000
++++ b/apps/dashboard/app.js	2026-12-26 06:16:25.475130395 +0000
+@@ -8,7 +8,7 @@
+ $('newDomain').onclick=()=>$('domainDialog').showModal();$('cancelDomain').onclick=()=>$('domainDialog').close();
+ $('domainForm').onsubmit=async e=>{e.preventDefault();try{const d=await api('/domains',{method:'POST',body:JSON.stringify({name:$('domainName').value,expires_on:$('expires').value||null,notes:$('notes').value})});$('domainDialog').close();$('domainForm').reset();await loadDomains();showDomain(d.id)}catch(x){alert(x.message)}};
+ async function loadDomains(){const d=await api('/domains');domains=d.domains;$('count').textContent=domains.length;$('verified').textContent=domains.filter(x=>x.status==='verified').length;$('domainList').innerHTML=domains.map(x=>`<div class="domain-row" data-id="${x.id}"><div><b>${esc(x.name)}</b><small>${x.expires_on?'Expires '+esc(x.expires_on):'Expiration not recorded'}</small></div><span class="tag">${esc(x.status)}</span></div>`).join('')||'<p class="muted">No domains in inventory yet.</p>';document.querySelectorAll('.domain-row').forEach(x=>x.onclick=()=>showDomain(x.dataset.id))}
+-async function showDomain(id){try{const d=await api('/domains/'+id);const x=d.domain,z=d.zone;$('domainDetail').hidden=false;$('domainDetail').innerHTML=`<h2>${esc(x.name)}</h2><p>Status: <b>${esc(x.status)}</b> · SOA serial: ${z.serial}</p><h3>Ownership verification</h3><p>Add this TXT record at your current DNS provider, then submit its exact value below. This panel does not query public DNS yet.</p><div class="challenge">Name: _saa-verify.${esc(x.name)}<br>Value: ${esc(x.ownership_token)}</div><button id="verifyBtn" class="ghost">Mark challenge verified</button><h3>DNS records</h3><table class="record-table"><thead><tr><th>Name</th><th>Type</th><th>Content</th><th>TTL</th><th></th></tr></thead><tbody>${d.records.map(r=>`<tr><td>${esc(r.name)}</td><td>${esc(r.type)}</td><td>${esc(r.content)}</td><td>${r.ttl}</td><td><button class="ghost" data-del="${r.id}">Delete</button></td></tr>`).join('')}</tbody></table><h3>Add record</h3><form id="recordForm"><label>Owner name<input name="name" value="@"></label><label>Type<select name="type">${['A','AAAA','CNAME','MX','TXT','NS','CAA','SRV','PTR'].map(t=>`<option>${t}</option>`).join('')}</select></label><label>Content<input name="content" required></label><label>TTL<input name="ttl" type="number" min="60" max="86400" value="3600"></label><label>Priority (where applicable)<input name="priority" type="number" value="0"></label><button>Add DNS record</button></form>`;$('verifyBtn').onclick=async()=>{try{await api(`/domains/${id}/verify`,{method:'POST',body:JSON.stringify({txt_value:x.ownership_token})});await loadDomains();showDomain(id)}catch(e){alert(e.message)}};$('recordForm').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);try{await api(`/domains/${id}/records`,{method:'POST',body:JSON.stringify(Object.fromEntries(f))});showDomain(id)}catch(e){alert(e.message)}};document.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{if(confirm('Delete this record?')){await api('/records/'+b.dataset.del,{method:'DELETE'});showDomain(id)}})}catch(e){alert(e.message)}}
++async function showDomain(id){try{const d=await api('/domains/'+id);const x=d.domain,z=d.zone;$('domainDetail').hidden=false;$('domainDetail').innerHTML=`<h2>${esc(x.name)}</h2><p>Status: <b>${esc(x.status)}</b> · SOA serial: ${z.serial}</p><div class="actions"><button id="exportBtn" class="ghost">Export BIND zone</button>${x.status==='verified'?'<button id="syncBtn">Sync to PowerDNS</button>':'<button id="verifyBtn" class="ghost">Check public TXT challenge</button>'}</div><h3>Ownership verification</h3><p>Publish this TXT record at your current DNS provider. Verification queries public DNS through the configured resolver.</p><div class="challenge">Name: _saa-verify.${esc(x.name)}<br>Value: ${esc(x.ownership_token)}</div><h3>DNS records</h3><table class="record-table"><thead><tr><th>Name</th><th>Type</th><th>Content</th><th>TTL</th><th>Actions</th></tr></thead><tbody>${d.records.map(r=>`<tr><td>${esc(r.name)}</td><td>${esc(r.type)}</td><td>${esc(r.content)}</td><td>${r.ttl}</td><td><button class="ghost" data-edit="${r.id}" data-content="${esc(r.content)}">Edit</button> <button class="ghost" data-del="${r.id}">Delete</button></td></tr>`).join('')}</tbody></table><h3>Add record</h3><form id="recordForm"><label>Owner name<input name="name" value="@"></label><label>Type<select name="type">${['A','AAAA','CNAME','MX','TXT','NS','CAA','SRV','PTR'].map(t=>`<option>${t}</option>`).join('')}</select></label><label>Content<input name="content" required></label><label>TTL<input name="ttl" type="number" min="60" max="86400" value="3600"></label><label>Priority (where applicable)<input name="priority" type="number" value="0"></label><button>Add DNS record</button></form>`;$('exportBtn').onclick=()=>{location.href=`/api/domains/${id}/export`};if($('verifyBtn'))$('verifyBtn').onclick=async()=>{try{await api(`/domains/${id}/verify`,{method:'POST',body:'{}'});await loadDomains();showDomain(id)}catch(e){alert(e.message)}};if($('syncBtn'))$('syncBtn').onclick=async()=>{try{const result=await api(`/domains/${id}/sync`,{method:'POST',body:'{}'});alert(`PowerDNS sync accepted. ${result.rrsets} RRsets applied; ${result.deleted_stale_rrsets} stale RRsets removed.`)}catch(e){alert(e.message)}};$('recordForm').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);try{await api(`/domains/${id}/records`,{method:'POST',body:JSON.stringify(Object.fromEntries(f))});showDomain(id)}catch(e){alert(e.message)}};document.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{if(confirm('Delete this record?')){await api('/records/'+b.dataset.del,{method:'DELETE'});showDomain(id)}});document.querySelectorAll('[data-edit]').forEach(b=>b.onclick=async()=>{const current=b.dataset.content;const content=prompt('New record content:',current);if(content===null||content===current)return;const r=d.records.find(x=>String(x.id)===b.dataset.edit);try{await api('/records/'+r.id,{method:'PUT',body:JSON.stringify({name:r.name,type:r.type,content,ttl:r.ttl,priority:r.priority})});showDomain(id)}catch(e){alert(e.message)}})}catch(e){alert(e.message)}}
+ async function loadAudit(){const d=await api('/audit');$('auditList').innerHTML=d.events.map(x=>`<p><b>${esc(x.action)}</b> — ${esc(x.target)} <span class="muted">by ${esc(x.actor)} · ${new Date(x.created_at*1000).toLocaleString()}</span></p>`).join('')||'No events yet.'}
+ function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+ boot();
+\ No newline at end of file
+diff -ruN '--exclude=0002-powerdns-sync-and-api-completion.patch' /tmp/saa-v010/SAA-DOMAIN-SYSTEM/docs/POWERDNS-SYNC.md ./docs/POWERDNS-SYNC.md
+--- a/docs/POWERDNS-SYNC.md	1970-01-01 00:00:00.000000000 +0000
++++ b/docs/POWERDNS-SYNC.md	2026-12-26 06:19:09.996243572 +0000
+@@ -0,0 +1,31 @@
++# PowerDNS synchronization
++
++The application stores domain and record intent in SQLite. PowerDNS Authoritative is the DNS serving engine; the application does not implement authoritative DNS itself.
++
++## Configuration
++
++Set these values in the application environment:
++
++- `POWERDNS_API_URL` — private API URL reachable from the application container.
++- `POWERDNS_API_KEY` — PowerDNS API key; never expose it to browsers or public networks.
++- `POWERDNS_SERVER_ID` — normally `localhost` for the bundled single server.
++- `POWERDNS_NAMESERVERS` — comma-separated NS hostnames used when creating a zone, e.g. `ns1.example.org,ns2.example.org`.
++
++The PowerDNS API should bind only to a private interface/network. Do not publish port 8081 to the internet.
++
++## Synchronize a zone
++
++1. Create a domain in the SAA dashboard/API.
++2. Publish the displayed `_saa-verify` TXT challenge.
++3. Call the verification endpoint; it queries the TXT record through a configured recursive resolver. For production, independently confirm the result and parent delegation.
++4. Add the desired records.
++5. Call `POST /api/domains/{id}/sync` with an authenticated session and CSRF token.
++
++The sync adapter creates a missing PowerDNS zone, replaces RRsets represented in SQLite, and removes stale RRsets only when they were previously recorded as SAA-managed. Existing external RRsets are preserved. The application persists its managed RRset keys after successful synchronization. The SOA and default apex NS records are preserved. The endpoint reports a failure if the PowerDNS API cannot be reached. A durable retry queue and persisted sync status are not implemented yet.
++
++## Safety notes
++
++- Do not use this control plane as proof that a domain is delegated or publicly reachable.
++- Do not expose the PowerDNS API key.
++- A successful API sync only proves that PowerDNS accepted the API requests; it does not prove external DNS propagation.
++- Test against a disposable PowerDNS instance before operating production zones.
+diff -ruN '--exclude=0002-powerdns-sync-and-api-completion.patch' /tmp/saa-v010/SAA-DOMAIN-SYSTEM/docs/SECURITY.md ./docs/SECURITY.md
+--- a/docs/SECURITY.md	2026-12-26 06:08:36.000000000 +0000
++++ b/docs/SECURITY.md	2026-12-26 06:20:48.620462230 +0000
+@@ -2,10 +2,11 @@
+ 
+ - Use HTTPS for all remote administration; keep app bound to loopback behind Caddy.
+ - Use a unique 32+ character random session secret and strong bootstrap password.
+-- Passwords use scrypt; session tokens are stored as SHA-256 hashes and signed cookies are HttpOnly/SameSite=Strict.
++- Passwords use scrypt; session tokens are stored as SHA-256 hashes and signed cookies are HttpOnly/SameSite=Strict and Secure by default; disable Secure only for local HTTP development. The signature parser splits only at the token/signature boundary, not inside binary signature bytes.
+ - State-changing browser requests require CSRF token.
++- Failed login attempts are throttled persistently per username: eight failures within a 15-minute window trigger a 15-minute lockout. This is account-level throttling, not a distributed per-IP limiter.
+ - RBAC: admin can restore; operator can manage domain/records; viewer is read-only.
+-- Rate limiting should be enforced at reverse proxy/firewall in production; this initial release does not yet implement distributed per-IP throttling.
++- Enforce additional per-IP and edge rate limiting at the reverse proxy/firewall in production; the application lockout is per username and is not a substitute for network-level controls.
+ - Do not expose PowerDNS API or database.
+ - DNS rebinding: never bind the admin app to an untrusted public interface without HTTPS, authentication, host allowlisting, and proxy controls.
+ - Keep secrets outside repository and backups encrypted.
+diff -ruN '--exclude=0002-powerdns-sync-and-api-completion.patch' /tmp/saa-v010/SAA-DOMAIN-SYSTEM/saa_domain/db.py ./saa_domain/db.py
+--- a/saa_domain/db.py	2026-12-26 06:08:36.000000000 +0000
++++ b/saa_domain/db.py	2026-12-26 06:20:10.310553070 +0000
+@@ -1,27 +1,35 @@
+-import os, sqlite3, pathlib, json, time
++import os, sqlite3, pathlib, json, time, threading
+ SCHEMA = """
+ CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('admin','operator','viewer')), created_at INTEGER NOT NULL);
+ CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, csrf TEXT NOT NULL, expires_at INTEGER NOT NULL);
++CREATE TABLE IF NOT EXISTS login_throttle(username TEXT PRIMARY KEY, failures INTEGER NOT NULL, window_started INTEGER NOT NULL, locked_until INTEGER NOT NULL DEFAULT 0);
+ CREATE TABLE IF NOT EXISTS domains(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, status TEXT NOT NULL DEFAULT 'pending', ownership_token TEXT NOT NULL, verified_at INTEGER, expires_on TEXT, notes TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+ CREATE TABLE IF NOT EXISTS zones(id INTEGER PRIMARY KEY, domain_id INTEGER NOT NULL UNIQUE REFERENCES domains(id) ON DELETE CASCADE, kind TEXT NOT NULL DEFAULT 'Master', serial INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+ CREATE TABLE IF NOT EXISTS records(id INTEGER PRIMARY KEY, zone_id INTEGER NOT NULL REFERENCES zones(id) ON DELETE CASCADE, name TEXT NOT NULL, type TEXT NOT NULL, content TEXT NOT NULL, ttl INTEGER NOT NULL DEFAULT 3600, priority INTEGER NOT NULL DEFAULT 0, disabled INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+ CREATE INDEX IF NOT EXISTS idx_records_zone ON records(zone_id);
++CREATE TABLE IF NOT EXISTS managed_rrsets(zone_id INTEGER NOT NULL REFERENCES zones(id) ON DELETE CASCADE, name TEXT NOT NULL, type TEXT NOT NULL, PRIMARY KEY(zone_id,name,type));
+ CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY, actor TEXT NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL, detail TEXT NOT NULL, created_at INTEGER NOT NULL);
+ """
+ class Database:
+     def __init__(self, path):
+         self.path = path
+         pathlib.Path(path).parent.mkdir(parents=True, exist_ok=True)
++        self.lock = threading.RLock()
+         self.conn = sqlite3.connect(path, check_same_thread=False)
+         self.conn.row_factory = sqlite3.Row
+-        self.conn.execute("PRAGMA foreign_keys=ON")
+-        self.conn.execute("PRAGMA journal_mode=WAL")
+-        self.conn.executescript(SCHEMA)
+-        self.conn.commit()
++        with self.lock:
++            self.conn.execute("PRAGMA foreign_keys=ON")
++            self.conn.execute("PRAGMA journal_mode=WAL")
++            self.conn.executescript(SCHEMA)
++            self.conn.commit()
+     def execute(self, sql, args=()):
+-        cur = self.conn.execute(sql, args); self.conn.commit(); return cur
++        with self.lock:
++            cur = self.conn.execute(sql, args); self.conn.commit(); return cur
+     def one(self, sql, args=()):
+-        return self.conn.execute(sql, args).fetchone()
++        with self.lock:
++            return self.conn.execute(sql, args).fetchone()
+     def all(self, sql, args=()):
+-        return self.conn.execute(sql, args).fetchall()
+-    def close(self): self.conn.close()
++        with self.lock:
++            return self.conn.execute(sql, args).fetchall()
++    def close(self):
++        with self.lock: self.conn.close()
+diff -ruN '--exclude=0002-powerdns-sync-and-api-completion.patch' /tmp/saa-v010/SAA-DOMAIN-SYSTEM/saa_domain/dns.py ./saa_domain/dns.py
+--- a/saa_domain/dns.py	2026-12-26 06:08:36.000000000 +0000
++++ b/saa_domain/dns.py	2026-12-26 06:18:57.811379099 +0000
+@@ -1,4 +1,4 @@
+-import time, json, urllib.request, urllib.error
++import time, json, urllib.request, urllib.error, os, socket, struct, secrets, ipaddress
+ from .validation import domain_name
+ class PowerDNS:
+     def __init__(self, url, key, server="localhost"):
+@@ -16,6 +16,144 @@
+         return self.request("POST",f"/api/v1/servers/{self.server}/zones",{"name":name,"kind":"Master","nameservers":nameservers})
+     def replace_records(self, zone, rrsets):
+         return self.request("PATCH",f"/api/v1/servers/{self.server}/zones/{zone}.",{"rrsets":rrsets})
++    def get_zone(self, zone):
++        return self.request("GET",f"/api/v1/servers/{self.server}/zones/{zone}.")
++    def sync_zone(self, domain, records, nameservers, managed_rrsets=None):
++        fqdn=domain_name(domain)+"."
++        created=False
++        try:
++            self.get_zone(domain)
++        except RuntimeError as exc:
++            if "HTTP 404" not in str(exc):
++                raise
++            self.create_zone(domain, nameservers)
++            created=True
++        grouped={}
++        for record in records:
++            owner="@" if record["name"]==domain else record["name"].removesuffix("."+domain)
++            key=(owner,record["type"])
++            pdns_name=fqdn if owner=="@" else owner+"."+fqdn
++            content=record["content"]
++            if record["type"]=="TXT" and not (content.startswith('"') and content.endswith('"')):
++                content='"'+content.replace('\\','\\\\').replace('"','\\"')+'"'
++            grouped.setdefault(key, {"name":pdns_name,"type":record["type"],"ttl":record["ttl"],"changetype":"REPLACE","records":[]})
++            grouped[key]["records"].append({"content":content,"disabled":bool(record.get("disabled",False))})
++        rrsets=list(grouped.values())
++        desired=set(grouped)
++        deleted=0
++        # Delete only RRsets previously written by this application. Never erase
++        # records that existed before SAA took control of the zone.
++        for old in (managed_rrsets or []):
++            key=(old.get("name","@"),old.get("type",""))
++            if key in desired or key==("@","NS"):
++                continue
++            pdns_name=fqdn if key[0]=="@" else key[0]+"."+fqdn
++            rrsets.append({"name":pdns_name,"type":key[1],"changetype":"DELETE"})
++            deleted+=1
++        if rrsets:
++            self.replace_records(domain,rrsets)
++        return {"zone":fqdn,"rrsets":len(grouped),"deleted_stale_rrsets":deleted,"created":created,"synced":True,
++                "managed_rrsets":[{"name":name,"type":rtype} for name,rtype in sorted(desired)]}
++
++def _dns_skip_name(packet, offset):
++    """Return the offset immediately after a DNS name, following compression safely."""
++    pos=offset; jumped=False; end=None; steps=0
++    while True:
++        if pos>=len(packet): raise ValueError("Malformed DNS name")
++        length=packet[pos]
++        if length==0:
++            pos+=1
++            return end if jumped else pos
++        if length & 0xC0 == 0xC0:
++            if pos+1>=len(packet): raise ValueError("Malformed DNS compression pointer")
++            pointer=((length & 0x3F)<<8)|packet[pos+1]
++            if pointer>=len(packet): raise ValueError("DNS compression pointer out of range")
++            if not jumped: end=pos+2
++            pos=pointer; jumped=True; steps+=1
++            if steps>32: raise ValueError("DNS compression pointer loop")
++            continue
++        if length & 0xC0: raise ValueError("Unsupported DNS label encoding")
++        pos+=1+length
++        if pos>len(packet): raise ValueError("Malformed DNS label")
++
++def _dns_txt_answers(packet, query_id):
++    if len(packet)<12: raise ValueError("Truncated DNS response")
++    ident,flags,qd,an,ns,ar=struct.unpack("!HHHHHH",packet[:12])
++    if ident!=query_id or not flags & 0x8000: raise ValueError("Mismatched DNS response")
++    rcode=flags & 0x000F
++    if rcode==3: return []
++    if rcode!=0: raise RuntimeError(f"DNS resolver returned RCODE {rcode}")
++    offset=12
++    for _ in range(qd):
++        offset=_dns_skip_name(packet,offset)+4
++        if offset>len(packet): raise ValueError("Truncated DNS question")
++    answers=[]
++    for _ in range(an):
++        offset=_dns_skip_name(packet,offset)
++        if offset+10>len(packet): raise ValueError("Truncated DNS answer")
++        rtype,rclass,ttl,rdlength=struct.unpack("!HHIH",packet[offset:offset+10]); offset+=10
++        end=offset+rdlength
++        if end>len(packet): raise ValueError("Truncated DNS RDATA")
++        if rtype==16 and rclass==1:
++            chunks=[]; pos=offset
++            while pos<end:
++                size=packet[pos]; pos+=1
++                if pos+size>end: raise ValueError("Malformed TXT character-string")
++                chunks.append(packet[pos:pos+size]); pos+=size
++            answers.append(b"".join(chunks).decode("utf-8",errors="replace"))
++        offset=end
++    return answers
++
++def _recv_exact(sock, size):
++    chunks=[]
++    while size:
++        part=sock.recv(size)
++        if not part: raise RuntimeError("Truncated TCP DNS response")
++        chunks.append(part); size-=len(part)
++    return b"".join(chunks)
++
++def dns_txt_lookup(name, resolvers=None, timeout=2.0):
++    """Resolve TXT via configured/system recursive resolvers using the stdlib DNS wire format."""
++    ascii_name=name.rstrip(".").encode("idna").decode("ascii")
++    if len(ascii_name)>253: raise ValueError("DNS query name is too long")
++    labels=ascii_name.split(".")
++    if any(not label or len(label)>63 for label in labels): raise ValueError("Invalid DNS query name")
++    qname=b"".join(bytes([len(label)])+label.encode("ascii") for label in labels)+b"\0"
++    if resolvers is None:
++        resolvers=[x.strip() for x in os.getenv("SAA_DNS_RESOLVERS","").split(",") if x.strip()]
++        if not resolvers:
++            try:
++                resolvers=[line.split()[1] for line in open("/etc/resolv.conf",encoding="ascii") if line.strip().startswith("nameserver ")]
++            except OSError: resolvers=[]
++    if not resolvers: resolvers=["1.1.1.1","8.8.8.8"]
++    errors=[]
++    for resolver in resolvers:
++        try:
++            ip=ipaddress.ip_address(resolver); family=socket.AF_INET6 if ip.version==6 else socket.AF_INET
++            query_id=secrets.randbelow(65536)
++            packet=struct.pack("!HHHHHH",query_id,0x0100,1,0,0,0)+qname+struct.pack("!HH",16,1)
++            destination=(resolver,53) if family==socket.AF_INET else (resolver,53,0,0)
++            with socket.socket(family,socket.SOCK_DGRAM) as sock:
++                sock.settimeout(timeout); sock.sendto(packet,destination); response,_=sock.recvfrom(65535)
++            if len(response)>=4 and struct.unpack("!H",response[2:4])[0] & 0x0200:
++                with socket.create_connection((resolver,53),timeout=timeout) as sock:
++                    sock.settimeout(timeout); sock.sendall(struct.pack("!H",len(packet))+packet)
++                    size=struct.unpack("!H",_recv_exact(sock,2))[0]
++                    response=_recv_exact(sock,size)
++            return _dns_txt_answers(response,query_id)
++        except Exception as exc: errors.append(f"{resolver}: {exc}")
++    raise RuntimeError("Unable to query TXT record: "+"; ".join(errors))
++
++def verify_domain_txt(domain, expected):
++    values=dns_txt_lookup("_saa-verify."+domain_name(domain))
++    return expected in values
++
++def configured_powerdns():
++    url=os.getenv("POWERDNS_API_URL","").strip()
++    key=os.getenv("POWERDNS_API_KEY","").strip()
++    if not url or not key:
++        raise RuntimeError("PowerDNS is not configured; set POWERDNS_API_URL and POWERDNS_API_KEY")
++    return PowerDNS(url,key,os.getenv("POWERDNS_SERVER_ID","localhost"))
+ def next_serial(previous):
+     # Monotonic YYYYMMDDnn serial, with fallback to previous+1 for clock anomalies.
+     today=int(time.strftime("%Y%m%d"))*100
+@@ -26,6 +164,6 @@
+         owner="@" if r["name"]==domain else r["name"].removesuffix("."+domain)
+         typ=r["type"]; content=r["content"]
+         if typ=="TXT" and not (content.startswith('"') and content.endswith('"')):
+-            content='"'+content.replace('"','\\"')+'"'
++            content='"'+content.replace('\\','\\\\').replace('"','\\"')+'"'
+         lines.append(f'{owner} {r["ttl"]} IN {typ} {content}')
+-    return "\\n".join(lines)+"\\n"
++    return "\n".join(lines)+"\n"
+diff -ruN '--exclude=0002-powerdns-sync-and-api-completion.patch' /tmp/saa-v010/SAA-DOMAIN-SYSTEM/saa_domain/security.py ./saa_domain/security.py
+--- a/saa_domain/security.py	2026-12-26 06:08:36.000000000 +0000
++++ b/saa_domain/security.py	2026-12-26 06:17:29.151083210 +0000
+@@ -16,7 +16,7 @@
+ def unsign(token, secret):
+     try:
+         raw = base64.urlsafe_b64decode(token + "=" * (-len(token) % 4))
+-        value, sig = raw.rsplit(b".", 1)
++        value, sig = raw.split(b".", 1)
+         expected = hmac.new(secret.encode(), value, hashlib.sha256).digest()
+         if not hmac.compare_digest(sig, expected): return None
+         return value.decode()
+diff -ruN '--exclude=0002-powerdns-sync-and-api-completion.patch' /tmp/saa-v010/SAA-DOMAIN-SYSTEM/saa_domain/server.py ./saa_domain/server.py
+--- a/saa_domain/server.py	2026-12-26 06:08:36.000000000 +0000
++++ b/saa_domain/server.py	2026-12-26 06:20:10.311095730 +0000
+@@ -5,7 +5,7 @@
+ from .db import Database
+ from .security import password_hash, password_verify, sign, unsign, token_hash
+ from .validation import domain_name, record_name, validate_record
+-from .dns import next_serial, bind_zone
++from .dns import next_serial, bind_zone, configured_powerdns, verify_domain_txt
+ 
+ BASE=Path(__file__).resolve().parent.parent
+ class App:
+@@ -36,8 +36,9 @@
+         self.send_header("X-Content-Type-Options","nosniff"); self.send_header("Referrer-Policy","no-referrer")
+         self.send_header("X-Frame-Options","DENY"); self.send_header("Content-Security-Policy","default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
+     def body(self):
+-        n=int(self.headers.get("Content-Length","0"))
+-        if n>65536: raise ValueError("Request body too large")
++        try: n=int(self.headers.get("Content-Length","0"))
++        except ValueError: raise ValueError("Invalid Content-Length")
++        if n<0 or n>65536: raise ValueError("Request body too large")
+         raw=self.rfile.read(n)
+         return json.loads(raw or b"{}")
+     def auth(self):
+@@ -62,10 +63,20 @@
+         if path=="/": return self.static("index.html")
+         if path.startswith("/static/"): return self.static(path.removeprefix("/static/"))
+         if path=="/api/health":
+-            return self.send_json(200,{"status":"ok","version":"0.1.0","public_authority_active":False,"features":{"management_api":True,"sqlite":True,"powerdns_adapter":True,"dnssec_operational":False,"secondary_ns_operational":False}})
++            return self.send_json(200,{"status":"ok","version":"0.2.0","public_authority_active":False,"features":{"management_api":True,"sqlite":True,"powerdns_adapter":True,"powerdns_sync_endpoint":True,"record_update_api":True,"bind_export":True,"dns_txt_verification":True,"dnssec_operational":False,"secondary_ns_operational":False}})
+         u=self.require()
+         if not u:return
+         if path=="/api/me": return self.send_json(200,{"username":u["username"],"role":u["role"],"csrf":u["csrf"]})
++        if path.startswith("/api/domains/") and path.endswith("/export"):
++            did=path.split("/")[3]
++            d=APP.db.one("SELECT * FROM domains WHERE id=?",(did,))
++            if not d:return self.send_json(404,{"error":"Domain not found"})
++            z=APP.db.one("SELECT * FROM zones WHERE domain_id=?",(did,))
++            records=[dict(x) for x in APP.db.all("SELECT * FROM records WHERE zone_id=? ORDER BY name,type",(z["id"],))]
++            content=bind_zone(d["name"],z["serial"],records).encode()
++            self.send_response(200); self.send_header("Content-Type","text/dns; charset=utf-8")
++            self.send_header("Content-Disposition",f'attachment; filename="{d["name"]}.zone"')
++            self.send_header("Content-Length",str(len(content))); self.security_headers(); self.end_headers(); self.wfile.write(content); return
+         if path=="/api/domains":
+             rows=APP.db.all("SELECT id,name,status,expires_on,verified_at,created_at FROM domains ORDER BY name")
+             return self.send_json(200,{"domains":[dict(x) for x in rows]})
+@@ -92,14 +103,30 @@
+         try: data=self.body()
+         except Exception as e: return self.send_json(400,{"error":str(e)})
+         if path=="/api/login":
+-            user=APP.db.one("SELECT * FROM users WHERE username=?",(str(data.get("username","")),))
++            username=str(data.get("username",""))[:80]
++            now=int(time.time())
++            throttle=APP.db.one("SELECT * FROM login_throttle WHERE username=?",(username,))
++            if throttle and throttle["locked_until"]>now:
++                return self.send_json(429,{"error":"Too many failed login attempts; try again later","retry_after":throttle["locked_until"]-now})
++            user=APP.db.one("SELECT * FROM users WHERE username=?",(username,))
+             if not user or not password_verify(str(data.get("password","")),user["password_hash"]):
++                if not throttle or now-throttle["window_started"]>=900:
++                    APP.db.execute("INSERT INTO login_throttle(username,failures,window_started,locked_until) VALUES(?,?,?,0) ON CONFLICT(username) DO UPDATE SET failures=1,window_started=excluded.window_started,locked_until=0",(username,1,now))
++                    failures=1
++                else:
++                    failures=throttle["failures"]+1
++                    locked=now+900 if failures>=8 else throttle["locked_until"]
++                    APP.db.execute("UPDATE login_throttle SET failures=?,locked_until=? WHERE username=?",(failures,locked,username))
++                if failures>=8:
++                    return self.send_json(429,{"error":"Too many failed login attempts; try again later","retry_after":900})
+                 return self.send_json(401,{"error":"Invalid username or password"})
++            APP.db.execute("DELETE FROM login_throttle WHERE username=?",(username,))
+             token=secrets.token_urlsafe(32); csrf=secrets.token_urlsafe(24)
+             APP.db.execute("INSERT INTO sessions(token_hash,user_id,csrf,expires_at) VALUES(?,?,?,?)",
+                 (token_hash(token),user["id"],csrf,int(time.time())+APP.ttl))
+             APP.audit(user["username"],"login","session")
+-            return self.send_json(200,{"ok":True,"csrf":csrf},{"Set-Cookie":f"saa_session={sign(token,APP.secret)}; HttpOnly; SameSite=Strict; Path=/; Max-Age={APP.ttl}"})
++            secure="; Secure" if os.getenv("SAA_COOKIE_SECURE","true").lower() in ("1","true","yes") else ""
++            return self.send_json(200,{"ok":True,"csrf":csrf},{"Set-Cookie":f"saa_session={sign(token,APP.secret)}; HttpOnly; SameSite=Strict; Path=/; Max-Age={APP.ttl}{secure}"})
+         u=self.require(("admin","operator"))
+         if not u:return
+         if path=="/api/logout":
+@@ -122,10 +149,36 @@
+         if path.endswith("/verify") and path.startswith("/api/domains/"):
+             did=path.split("/")[3]; d=APP.db.one("SELECT * FROM domains WHERE id=?",(did,))
+             if not d:return self.send_json(404,{"error":"Domain not found"})
+-            if data.get("txt_value") != d["ownership_token"]:return self.send_json(400,{"error":"TXT value does not match expected challenge; verify the public DNS TXT record before retrying"})
++            try:
++                if not verify_domain_txt(d["name"],d["ownership_token"]):
++                    return self.send_json(409,{"error":"Public TXT challenge not found or does not match","record":"_saa-verify."+d["name"],"expected_value":d["ownership_token"]})
++            except Exception as e:
++                return self.send_json(502,{"error":"DNS TXT lookup failed","detail":str(e)[:300]})
+             APP.db.execute("UPDATE domains SET status='verified',verified_at=?,updated_at=? WHERE id=?",(int(time.time()),int(time.time()),did))
+             APP.audit(u["username"],"domain.verify",d["name"])
+-            return self.send_json(200,{"ok":True,"status":"verified","note":"This verifies the stored challenge value only. Public DNS lookup is not performed by this local workflow."})
++            return self.send_json(200,{"ok":True,"status":"verified","note":"The expected TXT challenge was found through a configured recursive DNS resolver."})
++        if path.startswith("/api/domains/") and path.endswith("/sync"):
++            did=path.split("/")[3]
++            d=APP.db.one("SELECT * FROM domains WHERE id=?",(did,))
++            if not d:return self.send_json(404,{"error":"Domain not found"})
++            if d["status"]!="verified":return self.send_json(409,{"error":"Verify domain ownership before syncing to authoritative DNS"})
++            z=APP.db.one("SELECT * FROM zones WHERE domain_id=?",(did,))
++            records=[dict(x) for x in APP.db.all("SELECT * FROM records WHERE zone_id=? ORDER BY name,type",(z["id"],))]
++            managed=[dict(x) for x in APP.db.all("SELECT name,type FROM managed_rrsets WHERE zone_id=?",(z["id"],))]
++            ns_config=os.getenv("POWERDNS_NAMESERVERS","").strip()
++            ns_values=ns_config.split(",") if ns_config else [f"ns1.{d['name']}",f"ns2.{d['name']}"]
++            nameservers=[x.strip().rstrip(".")+"." for x in ns_values if x.strip()]
++            try:
++                result=configured_powerdns().sync_zone(d["name"],records,nameservers,managed)
++                new_managed=result.pop("managed_rrsets")
++                APP.db.execute("DELETE FROM managed_rrsets WHERE zone_id=?",(z["id"],))
++                for item in new_managed:
++                    APP.db.execute("INSERT INTO managed_rrsets(zone_id,name,type) VALUES(?,?,?)",(z["id"],item["name"],item["type"]))
++                APP.audit(u["username"],"zone.sync",d["name"],json.dumps(result))
++                return self.send_json(200,{"ok":True,**result})
++            except Exception as e:
++                APP.audit(u["username"],"zone.sync.failed",d["name"],str(e))
++                return self.send_json(502,{"error":"PowerDNS synchronization failed","detail":str(e)[:300]})
+         if path.startswith("/api/domains/") and path.endswith("/records"):
+             did=path.split("/")[3]; d=APP.db.one("SELECT * FROM domains WHERE id=?",(did,))
+             if not d:return self.send_json(404,{"error":"Domain not found"})
+@@ -133,7 +186,7 @@
+             try:
+                 name=record_name(str(data.get("name","@")),d["name"])
+                 typ,content,ttl,priority=validate_record(str(data.get("type","")),str(data.get("content","")),data.get("ttl",3600),data.get("priority",0))
+-                if typ=="CNAME" and APP.db.one("SELECT id FROM records WHERE zone_id=? AND name=? AND type!='CNAME'",(z["id"],name)):
++                if APP.db.one("SELECT id FROM records WHERE zone_id=? AND name=? AND ((?='CNAME' AND type!='CNAME') OR (?!='CNAME' AND type='CNAME'))",(z["id"],name,typ,typ)):
+                     raise ValueError("CNAME cannot coexist with other record types at the same owner name")
+                 now=int(time.time())
+                 cur=APP.db.execute("INSERT INTO records(zone_id,name,type,content,ttl,priority,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)",(z["id"],name,typ,content,ttl,priority,now,now))
+@@ -158,9 +211,28 @@
+         path=urllib.parse.urlparse(self.path).path
+         u=self.require(("admin",))
+         if not u:return
++        try: data=self.body()
++        except Exception as e:return self.send_json(400,{"error":str(e)})
++        if path.startswith("/api/records/"):
++            rid=path.split("/")[-1]
++            existing=APP.db.one("SELECT r.*,z.domain_id,z.serial,d.name AS domain_name FROM records r JOIN zones z ON z.id=r.zone_id JOIN domains d ON d.id=z.domain_id WHERE r.id=?",(rid,))
++            if not existing:return self.send_json(404,{"error":"Record not found"})
++            try:
++                name=record_name(str(data.get("name",existing["name"])),existing["domain_name"])
++                typ,content,ttl,priority=validate_record(str(data.get("type",existing["type"])),str(data.get("content",existing["content"])),data.get("ttl",existing["ttl"]),data.get("priority",existing["priority"]))
++                if typ=="CNAME" and APP.db.one("SELECT id FROM records WHERE zone_id=? AND name=? AND type!='CNAME' AND id!=?",(existing["zone_id"],name,rid)):
++                    raise ValueError("CNAME cannot coexist with other record types at the same owner name")
++                if typ!="CNAME" and APP.db.one("SELECT id FROM records WHERE zone_id=? AND name=? AND type='CNAME' AND id!=?",(existing["zone_id"],name,rid)):
++                    raise ValueError("Other record types cannot coexist with CNAME at the same owner name")
++                now=int(time.time()); serial=next_serial(existing["serial"])
++                APP.db.execute("UPDATE records SET name=?,type=?,content=?,ttl=?,priority=?,updated_at=? WHERE id=?",(name,typ,content,ttl,priority,now,rid))
++                APP.db.execute("UPDATE zones SET serial=?,updated_at=? WHERE id=?",(serial,now,existing["zone_id"]))
++                APP.audit(u["username"],"record.update",name,typ)
++                return self.send_json(200,{"ok":True,"id":int(rid),"serial":serial})
++            except Exception as e:return self.send_json(400,{"error":str(e)})
+         if path=="/api/restore":
+             try:
+-                payload=self.body()
++                payload=data
+                 if not isinstance(payload,dict) or "domains" not in payload: raise ValueError("Invalid backup structure")
+                 # Restore is intentionally additive; never silently deletes existing zones.
+                 count=0
+diff -ruN '--exclude=0002-powerdns-sync-and-api-completion.patch' /tmp/saa-v010/SAA-DOMAIN-SYSTEM/saa_domain/validation.py ./saa_domain/validation.py
+--- a/saa_domain/validation.py	2026-12-26 06:08:36.000000000 +0000
++++ b/saa_domain/validation.py	2026-12-26 06:15:06.769860557 +0000
+@@ -18,16 +18,21 @@
+     if not c or len(c) > 2048: raise ValueError("Record content is required and must be <= 2048 chars")
+     if t == "A": ipaddress.IPv4Address(c)
+     elif t == "AAAA": ipaddress.IPv6Address(c)
+-    elif t in {"CNAME","NS","PTR"}: domain_name(c)
++    elif t in {"CNAME","NS","PTR"}:
++        c=domain_name(c)+"."
+     elif t == "MX":
+         p = c.split()
+         if len(p) != 2 or not p[0].isdigit(): raise ValueError("MX content must be '<priority> <hostname>'")
+-        domain_name(p[1])
++        priority_value=int(p[0])
++        if not 0<=priority_value<=65535: raise ValueError("MX priority must be between 0 and 65535")
++        c=f"{priority_value} {domain_name(p[1])}."
+     elif t == "CAA":
+         if not re.fullmatch(r'\d+\s+(issue|issuewild|iodef)\s+".+"', c): raise ValueError('CAA content must be: flags issue "ca.example"')
+     elif t == "SRV":
+         p=c.split()
+         if len(p)!=4 or not all(x.isdigit() for x in p[:3]): raise ValueError("SRV content must be priority weight port target")
+-        domain_name(p[3])
++        nums=[int(x) for x in p[:3]]
++        if any(x>65535 for x in nums): raise ValueError("SRV priority, weight, and port must be <= 65535")
++        c=f"{nums[0]} {nums[1]} {nums[2]} {domain_name(p[3])}."
+     elif t == "TXT" and len(c.encode()) > 4096: raise ValueError("TXT record too long")
+     return t, c, int(ttl), int(priority)
+diff -ruN '--exclude=0002-powerdns-sync-and-api-completion.patch' /tmp/saa-v010/SAA-DOMAIN-SYSTEM/tests/test_api.py ./tests/test_api.py
+--- a/tests/test_api.py	2026-12-26 06:08:36.000000000 +0000
++++ b/tests/test_api.py	2026-12-26 06:20:10.311213728 +0000
+@@ -17,8 +17,14 @@
+   body=json.dumps(data).encode() if data is not None else None
+   req=urllib.request.Request(self.base+path,data=body,method=method,headers=headers or {})
+   try:
+-   with urllib.request.urlopen(req) as r:return r.status,json.loads(r.read()),r.headers
+-  except urllib.error.HTTPError as e:return e.code,json.loads(e.read()),e.headers
++   with urllib.request.urlopen(req) as r:
++    raw=r.read(); value=raw.decode() if not r.headers.get('Content-Type','').startswith('application/json') else json.loads(raw)
++    return r.status,value,r.headers
++  except urllib.error.HTTPError as e:
++   raw=e.read()
++   try:value=json.loads(raw)
++   except Exception:value=raw.decode(errors='replace')
++   return e.code,value,e.headers
+  def test_login_and_create_domain(self):
+   status,d,h=self.req('/api/login','POST',{'username':'tester','password':'test-password-strong-123'},{'Content-Type':'application/json'})
+   self.assertEqual(status,200)
+@@ -29,4 +35,83 @@
+   self.assertEqual(status,201);self.assertEqual(created['name'],'example.org')
+  def test_health_is_public(self):
+   status,d,_=self.req('/api/health');self.assertEqual(status,200);self.assertFalse(d['public_authority_active'])
++
++ def test_record_update_api(self):
++  status,login,h=self.req('/api/login','POST',{'username':'tester','password':'test-password-strong-123'},{'Content-Type':'application/json'})
++  cookie=h['Set-Cookie'].split(';')[0]
++  headers={'Cookie':cookie,'X-CSRF-Token':login['csrf'],'Content-Type':'application/json'}
++  status,created,_=self.req('/api/domains','POST',{'name':'update-test.example.org'},headers)
++  self.assertEqual(status,201)
++  did=created['id']
++  status,record,_=self.req(f'/api/domains/{did}/records','POST',{'name':'www','type':'A','content':'192.0.2.10'},headers)
++  self.assertEqual(status,201)
++  status,updated,_=self.req(f'/api/records/{record["id"]}','PUT',{'name':'www','type':'A','content':'192.0.2.11','ttl':600},headers)
++  self.assertEqual(status,200)
++  status,detail,_=self.req(f'/api/domains/{did}',headers={'Cookie':cookie})
++  self.assertEqual(status,200)
++  self.assertEqual(detail['records'][0]['content'],'192.0.2.11')
++  self.assertEqual(detail['records'][0]['ttl'],600)
++
++
++ def test_zone_export_endpoint(self):
++  status,login,h=self.req('/api/login','POST',{'username':'tester','password':'test-password-strong-123'},{'Content-Type':'application/json'})
++  cookie=h['Set-Cookie'].split(';')[0]
++  headers={'Cookie':cookie,'X-CSRF-Token':login['csrf'],'Content-Type':'application/json'}
++  status,created,_=self.req('/api/domains','POST',{'name':'export-test.example.org'},headers)
++  self.assertEqual(status,201)
++  self.req(f'/api/domains/{created["id"]}/records','POST',{'name':'@','type':'A','content':'192.0.2.22'},headers)
++  status,body,hdr=self.req(f'/api/domains/{created["id"]}/export',headers={'Cookie':cookie})
++  self.assertEqual(status,200)
++  self.assertIn('192.0.2.22',body)
++  self.assertIn('text/dns',hdr['Content-Type'])
++
++
++ def test_domain_verification_uses_dns_lookup(self):
++  from unittest.mock import patch
++  status,login,h=self.req('/api/login','POST',{'username':'tester','password':'test-password-strong-123'},{'Content-Type':'application/json'})
++  cookie=h['Set-Cookie'].split(';')[0]
++  headers={'Cookie':cookie,'X-CSRF-Token':login['csrf'],'Content-Type':'application/json'}
++  status,created,_=self.req('/api/domains','POST',{'name':'verify-test.example.org'},headers)
++  self.assertEqual(status,201)
++  with patch('saa_domain.server.verify_domain_txt',return_value=True):
++   status,result,_=self.req(f'/api/domains/{created["id"]}/verify','POST',{},headers)
++  self.assertEqual(status,200)
++  self.assertEqual(result['status'],'verified')
++
++
++ def test_sync_endpoint_persists_managed_rrsets(self):
++  from unittest.mock import patch
++  status,login,h=self.req('/api/login','POST',{'username':'tester','password':'test-password-strong-123'},{'Content-Type':'application/json'})
++  cookie=h['Set-Cookie'].split(';')[0]
++  headers={'Cookie':cookie,'X-CSRF-Token':login['csrf'],'Content-Type':'application/json'}
++  status,created,_=self.req('/api/domains','POST',{'name':'sync-test.example.org'},headers)
++  self.assertEqual(status,201)
++  did=created['id']
++  self.req(f'/api/domains/{did}/records','POST',{'name':'www','type':'A','content':'192.0.2.33'},headers)
++  with patch('saa_domain.server.verify_domain_txt',return_value=True):
++   status,_,_=self.req(f'/api/domains/{did}/verify','POST',{},headers)
++  self.assertEqual(status,200)
++  class FakePowerDNS:
++   def sync_zone(self,domain,records,nameservers,managed):
++    self.assertion=(domain,len(records),len(managed))
++    return {'zone':domain+'.','rrsets':1,'deleted_stale_rrsets':0,'created':True,'synced':True,'managed_rrsets':[{'name':'www','type':'A'}]}
++  fake=FakePowerDNS()
++  with patch('saa_domain.server.configured_powerdns',return_value=fake):
++   status,result,_=self.req(f'/api/domains/{did}/sync','POST',{},headers)
++  self.assertEqual(status,200)
++  self.assertEqual(fake.assertion,("sync-test.example.org",1,0))
++  z=server.APP.db.one('SELECT id FROM zones WHERE domain_id=?',(did,))
++  managed=server.APP.db.all('SELECT name,type FROM managed_rrsets WHERE zone_id=?',(z['id'],))
++  self.assertEqual([(x['name'],x['type']) for x in managed],[('www','A')])
++
++
++ def test_login_throttle_persists_and_blocks(self):
++  for _ in range(7):
++   status,_,_=self.req('/api/login','POST',{'username':'throttle-user','password':'wrong'},{'Content-Type':'application/json'})
++   self.assertEqual(status,401)
++  status,result,_=self.req('/api/login','POST',{'username':'throttle-user','password':'wrong'},{'Content-Type':'application/json'})
++  self.assertEqual(status,429)
++  self.assertGreater(result['retry_after'],0)
++  server.APP.db.execute('DELETE FROM login_throttle WHERE username=?',('throttle-user',))
++
+ if __name__=='__main__':unittest.main()
+diff -ruN '--exclude=0002-powerdns-sync-and-api-completion.patch' /tmp/saa-v010/SAA-DOMAIN-SYSTEM/tests/test_dns.py ./tests/test_dns.py
+--- a/tests/test_dns.py	2026-12-26 06:08:36.000000000 +0000
++++ b/tests/test_dns.py	2026-12-26 06:18:57.812042000 +0000
+@@ -1,8 +1,49 @@
+ import unittest
+-from saa_domain.dns import next_serial,bind_zone
++from unittest.mock import patch
++from saa_domain.dns import next_serial,bind_zone,PowerDNS,_dns_txt_answers,verify_domain_txt
+ class DNSTests(unittest.TestCase):
+  def test_serial_increases(self): self.assertGreater(next_serial(2026010101),2026010101)
+  def test_bind_export(self):
+   z=bind_zone('example.org',2026010101,[{'name':'example.org','type':'A','content':'192.0.2.1','ttl':300}])
+   self.assertIn('SOA',z); self.assertIn('192.0.2.1',z)
++ def test_powerdns_zone_sync_create_and_replace(self):
++  client=PowerDNS("http://127.0.0.1:8081","secret")
++  calls=[]
++  def fake_request(method,path,data=None):
++   calls.append((method,path,data))
++   if method=="GET": raise RuntimeError("PowerDNS API returned HTTP 404")
++   return {"ok":True}
++  client.request=fake_request
++  result=client.sync_zone("example.org",[{"name":"www.example.org","type":"A","content":"192.0.2.7","ttl":300}], ["ns1.example.org.","ns2.example.org."])
++  self.assertTrue(result["synced"])
++  self.assertTrue(result["created"])
++  self.assertEqual(calls[1][0],"POST")
++  self.assertEqual(calls[2][0],"PATCH")
++  self.assertEqual(calls[2][2]["rrsets"][0]["name"],"www.example.org.")
++ def test_powerdns_sync_removes_only_previously_managed_rrsets(self):
++  client=PowerDNS("http://127.0.0.1:8081","secret")
++  calls=[]
++  def fake_request(method,path,data=None):
++   calls.append((method,path,data))
++   if method=="GET": return {"rrsets":[{"name":"example.org.","type":"SOA"},{"name":"example.org.","type":"NS"},{"name":"old.example.org.","type":"A"},{"name":"external.example.org.","type":"TXT"}]}
++   return {"ok":True}
++  client.request=fake_request
++  result=client.sync_zone("example.org",[],["ns1.example.org."],[{"name":"old","type":"A"}])
++  self.assertEqual(result["deleted_stale_rrsets"],1)
++  patch_payload=calls[1][2]["rrsets"]
++  self.assertEqual(patch_payload[0]["changetype"],"DELETE")
++  self.assertEqual(patch_payload[0]["name"],"old.example.org.")
++  self.assertNotIn("external.example.org.",[x["name"] for x in patch_payload])
++ def test_powerdns_txt_content_is_quoted(self):
++  client=PowerDNS("http://127.0.0.1:8081","secret")
++  calls=[]
++  def fake_request(method,path,data=None):
++   calls.append((method,path,data))
++   if method=="GET": return {"rrsets":[]}
++   return {"ok":True}
++  client.request=fake_request
++  client.sync_zone("example.org",[{"name":"example.org","type":"TXT","content":"hello world","ttl":300}], ["ns1.example.org."])
++  rrset=calls[1][2]["rrsets"][0]
++  self.assertEqual(rrset["name"],"example.org.")
++  self.assertEqual(rrset["records"][0]["content"],'"hello world"')
+ if __name__=='__main__': unittest.main()
+diff -ruN '--exclude=0002-powerdns-sync-and-api-completion.patch' /tmp/saa-v010/SAA-DOMAIN-SYSTEM/tests/test_security.py ./tests/test_security.py
+--- a/tests/test_security.py	2026-12-26 06:08:36.000000000 +0000
++++ b/tests/test_security.py	2026-12-26 06:17:37.011428832 +0000
+@@ -9,4 +9,9 @@
+   t=sign('opaque-token','x'*40)
+   self.assertEqual(unsign(t,'x'*40),'opaque-token')
+   self.assertIsNone(unsign(t,'y'*40))
++ def test_signed_token_signature_containing_separator(self):
++  for i in range(200):
++   value=f'opaque-token-{i}'
++   token=sign(value,'z'*48)
++   self.assertEqual(unsign(token,'z'*48),value)
+ if __name__=='__main__': unittest.main()
+diff -ruN '--exclude=0002-powerdns-sync-and-api-completion.patch' /tmp/saa-v010/SAA-DOMAIN-SYSTEM/tests/test_validation.py ./tests/test_validation.py
+--- a/tests/test_validation.py	2026-12-26 06:08:36.000000000 +0000
++++ b/tests/test_validation.py	2026-12-26 06:15:06.770105176 +0000
+@@ -10,5 +10,11 @@
+   with self.assertRaises(ValueError): validate_record('A','999.1.1.1',300)
+  def test_ttl(self):
+   with self.assertRaises(ValueError): validate_record('TXT','hello',5)
+- def test_cname(self): self.assertEqual(validate_record('CNAME','www.example.org',3600)[0],'CNAME')
++ def test_cname(self):
++  result=validate_record('CNAME','www.example.org',3600)
++  self.assertEqual(result[0],'CNAME'); self.assertEqual(result[1],'www.example.org.')
++ def test_mx_normalizes_target(self):
++  self.assertEqual(validate_record('MX','10 mail.example.org',3600)[1],'10 mail.example.org.')
++ def test_srv_rejects_overflow(self):
++  with self.assertRaises(ValueError): validate_record('SRV','65536 0 443 target.example.org',3600)
+ if __name__=='__main__': unittest.main()

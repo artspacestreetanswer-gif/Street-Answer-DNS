@@ -1,0 +1,23 @@
+[Unit]
+Description=SAA Domain System
+After=network.target
+
+[Service]
+Type=simple
+User=saa-domain
+Group=saa-domain
+WorkingDirectory=/opt/SAA-DOMAIN-SYSTEM
+EnvironmentFile=/etc/saa-domain/system.env
+ExecStart=/usr/bin/python3 -m saa_domain
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/saa-domain
+CapabilityBoundingSet=
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

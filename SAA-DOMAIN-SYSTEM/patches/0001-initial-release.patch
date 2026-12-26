@@ -1,0 +1,14 @@
+From: Street Answer Artspace
+Subject: [PATCH 0.1.0] Initial SAA-DOMAIN-SYSTEM implementation
+
+This repository's initial release is the baseline implementation itself.
+There is no prior codebase to patch. The canonical source is the complete
+0.1.0 tree in this archive. Subsequent patches must be generated as real
+unified diffs against a tagged release, with apply and reverse instructions.
+
+To inspect changes after a release:
+  git diff v0.1.0..HEAD
+To reverse a specific patch:
+  git apply -R patches/NNNN-description.patch
+
+This initial note is deliberately not an empty or misleading diff file.

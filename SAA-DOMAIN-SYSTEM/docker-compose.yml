@@ -1,0 +1,27 @@
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      SAA_BIND: 0.0.0.0
+      SAA_DATABASE: /var/lib/saa-domain/data.sqlite3
+    volumes:
+      - saa_data:/var/lib/saa-domain
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      - powerdns
+  powerdns:
+    image: powerdns/pdns-auth-49:latest
+    restart: unless-stopped
+    command: ["--config-name=auth", "--daemon=no", "--guardian=no", "--api=yes", "--api-key=${POWERDNS_API_KEY:-change-me}", "--webserver=yes", "--webserver-address=0.0.0.0", "--webserver-port=8081", "--webserver-allow-from=127.0.0.1,172.16.0.0/12", "--launch=gsqlite3", "--gsqlite3-database=/var/lib/powerdns/pdns.sqlite3", "--disable-syslog=yes", "--loglevel=4"]
+    volumes:
+      - pdns_data:/var/lib/powerdns
+    expose:
+      - "8081"
+    # Public DNS ports 53/udp and 53/tcp must only be exposed on dedicated DNS hosts
+    # after firewall and non-recursive authoritative configuration are reviewed.
+volumes:
+  saa_data:
+  pdns_data:

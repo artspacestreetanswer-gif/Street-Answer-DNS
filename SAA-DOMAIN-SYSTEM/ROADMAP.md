@@ -1,0 +1,50 @@
+# Roadmap and release checklist
+
+## Completed in 0.3.0 (local software scope)
+- [x] Persist PowerDNS synchronization jobs, status, attempt count, result, and failure detail.
+- [x] Exponential retry scheduling metadata (30 seconds up to one hour).
+- [x] Authenticated endpoint to inspect recent synchronization history.
+- [x] Authenticated endpoint to retry eligible failed synchronizations.
+- [x] Dashboard view for sync history and retry action.
+- [x] Regression test for failed sync persistence and successful retry.
+
+
+## Completed in 0.2.0 (local software scope)
+- [x] SQLite persistence and bootstrap initialization
+- [x] Scrypt password hashes, signed HttpOnly sessions, RBAC, CSRF protection
+- [x] Domain inventory and recursive-resolver TXT challenge verification
+- [x] DNS record create/read/update/delete API with input validation
+- [x] CNAME coexistence checks and monotonic zone serial updates
+- [x] BIND zone-file export endpoint
+- [x] PowerDNS API adapter with create-if-missing, RRset replacement, and stale-RRset cleanup
+- [x] Explicit authenticated PowerDNS sync endpoint; domain must be marked verified first
+- [x] Persist managed RRset ownership and only delete stale RRsets previously managed by SAA
+- [x] Send fully qualified RRset names and quote TXT RDATA for PowerDNS
+- [x] Audit events for record changes and DNS synchronization
+- [x] Dashboard, health endpoint, backup/restore, deployment templates
+- [x] DNS TXT challenge verification through configured/system recursive resolvers
+- [x] DNS target normalization and SQLite thread-safety lock
+- [x] Signed-session parser hardening with regression tests
+- [x] Unit/API tests and source compilation checks
+
+## Remaining engineering work
+- [x] Add persistent per-username login throttling
+- [ ] Add administrator/user management APIs and edge per-IP rate limiting
+- [ ] Add zone export/import validation and safe serial/TTL policy tests
+- [ ] Add PowerDNS integration tests against a real disposable authoritative instance
+- [x] Add persisted last-sync status and a manual retry queue so failed syncs are visible/recoverable
+- [ ] Add configurable apex SOA/NS policy and validate generated zone files with `named-checkzone`
+- [ ] Implement DNSSEC signing/key lifecycle and parent DS workflow
+- [ ] Implement TSIG-protected AXFR/IXFR and secondary nameserver operations
+
+## External infrastructure prerequisites
+- [ ] Deploy primary authoritative DNS on a public Linux host with static public IPv4/IPv6
+- [ ] Deploy secondary authoritative DNS on a separately routed host/provider/network
+- [ ] Configure firewall for authoritative DNS TCP/UDP 53; keep PowerDNS API private
+- [ ] Register/obtain a public domain and configure registrar NS delegation/glue
+- [ ] Verify authoritative answers and propagation from independent networks/resolvers
+- [ ] Enable DNSSEC and publish DS at the parent registry after signing is verified
+- [ ] Configure TLS termination and external uptime monitoring for the management dashboard
+
+## Release rule
+Never mark public DNS, domain ownership, TLS, DNSSEC, redundancy, or propagation complete based only on local tests. The `verify` API queries `_saa-verify` through a recursive resolver. This is a resolver-based ownership check, not proof of parent-zone delegation or global propagation; validate independently before production.

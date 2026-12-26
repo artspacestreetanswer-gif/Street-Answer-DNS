@@ -1,0 +1,402 @@
+diff -ruN a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+--- a/.github/workflows/ci.yml	1970-01-01 00:00:00.000000000 +0000
++++ b/.github/workflows/ci.yml	2026-12-26 06:43:08.698502319 +0000
+@@ -0,0 +1,24 @@
++name: CI
++on:
++  push:
++  pull_request:
++  workflow_dispatch:
++permissions:
++  contents: read
++jobs:
++  test:
++    runs-on: ubuntu-latest
++    steps:
++      - uses: actions/checkout@v4
++      - uses: actions/setup-python@v5
++        with:
++          python-version: '3.12'
++      - uses: actions/setup-node@v4
++        with:
++          node-version: '22'
++      - name: Python unit and API tests
++        run: python -m unittest discover -s tests -v
++      - name: Compile Python sources
++        run: python -m compileall -q saa_domain tests
++      - name: Check dashboard JavaScript
++        run: node --check apps/dashboard/app.js
+diff -ruN a/CHANGELOG.md b/CHANGELOG.md
+--- a/CHANGELOG.md	2026-12-26 06:20:48.000000000 +0000
++++ b/CHANGELOG.md	2026-12-26 06:43:09.790582128 +0000
+@@ -1,5 +1,14 @@
+ # Changelog
+ 
++## 0.3.0 — Persistent DNS synchronization operations
++- Persist sync jobs and expose status, attempts, timestamps, results, and failure details.
++- Schedule bounded exponential retry eligibility and provide an authenticated manual retry endpoint.
++- Add dashboard synchronization history and retry controls.
++- Add regression coverage for PowerDNS outage and recovery.
++- Include apex SOA/NS records in BIND exports.
++- Add GitHub Actions CI for unit/API tests and syntax checks.
++
++
+ ## 0.2.0 — 2026-12-26
+ - Added DNS record update API with owner/type/content/TTL validation and zone serial bump.
+ - Added authenticated BIND zone-file export endpoint.
+diff -ruN a/README.md b/README.md
+--- a/README.md	2026-12-26 06:20:48.000000000 +0000
++++ b/README.md	2026-12-26 06:43:09.790700756 +0000
+@@ -85,6 +85,10 @@
+ ## Configuration
+ See `.env.example`. For local HTTP development set `SAA_COOKIE_SECURE=false`; for HTTPS production keep it `true`. Set `SAA_DNS_RESOLVERS` to comma-separated resolver IPs if system resolver discovery is unsuitable. In Docker Compose, `POWERDNS_API_URL` should use `http://powerdns:8081`; when running the app directly on the host, set it to the host-reachable PowerDNS API URL. Set `POWERDNS_API_URL`, `POWERDNS_API_KEY`, and `POWERDNS_SERVER_ID` before using the sync endpoint. `POWERDNS_NAMESERVERS` is optional; if blank, the app proposes `ns1.{domain}` and `ns2.{domain}` for each zone. Those names still require real server IPs and registrar glue/delegation before public use. Never commit `.env`, private keys, TSIG secrets, API tokens, or database files.
+ 
++## Synchronization operations
++
++PowerDNS synchronization requests are persisted in SQLite. The dashboard exposes recent jobs and an operator-triggered retry action. Failed jobs use bounded exponential retry eligibility; see [SYNC-OPERATIONS](docs/SYNC-OPERATIONS.md).
++
+ ## Security
+ See `SECURITY.md` and `docs/SECURITY.md`. Bind the administration interface to localhost or a trusted private network; expose it only through HTTPS and strong authentication. Do not expose the PowerDNS API publicly.
+ 
+diff -ruN a/ROADMAP.md b/ROADMAP.md
+--- a/ROADMAP.md	2026-12-26 06:20:10.000000000 +0000
++++ b/ROADMAP.md	2026-12-26 06:43:09.789481164 +0000
+@@ -1,5 +1,14 @@
+ # Roadmap and release checklist
+ 
++## Completed in 0.3.0 (local software scope)
++- [x] Persist PowerDNS synchronization jobs, status, attempt count, result, and failure detail.
++- [x] Exponential retry scheduling metadata (30 seconds up to one hour).
++- [x] Authenticated endpoint to inspect recent synchronization history.
++- [x] Authenticated endpoint to retry eligible failed synchronizations.
++- [x] Dashboard view for sync history and retry action.
++- [x] Regression test for failed sync persistence and successful retry.
++
++
+ ## Completed in 0.2.0 (local software scope)
+ - [x] SQLite persistence and bootstrap initialization
+ - [x] Scrypt password hashes, signed HttpOnly sessions, RBAC, CSRF protection
+@@ -23,7 +32,7 @@
+ - [ ] Add administrator/user management APIs and edge per-IP rate limiting
+ - [ ] Add zone export/import validation and safe serial/TTL policy tests
+ - [ ] Add PowerDNS integration tests against a real disposable authoritative instance
+-- [ ] Add persisted last-sync status and a retry queue so failed syncs are visible/recoverable
++- [x] Add persisted last-sync status and a manual retry queue so failed syncs are visible/recoverable
+ - [ ] Add configurable apex SOA/NS policy and validate generated zone files with `named-checkzone`
+ - [ ] Implement DNSSEC signing/key lifecycle and parent DS workflow
+ - [ ] Implement TSIG-protected AXFR/IXFR and secondary nameserver operations
+diff -ruN a/WORK-CHECKLIST.md b/WORK-CHECKLIST.md
+--- a/WORK-CHECKLIST.md	2026-12-26 06:20:10.000000000 +0000
++++ b/WORK-CHECKLIST.md	2026-12-26 06:43:09.790474366 +0000
+@@ -1,6 +1,17 @@
+ # SAA-DOMAIN-SYSTEM work checklist
+ 
+-## Current milestone: 0.2.0 — management API and PowerDNS sync
++## Current milestone: 0.3.0 — persistent synchronization operations
++
++### Completed in 0.3.0
++- [x] Persist synchronization jobs, status, attempts, result, error, and retry timestamp.
++- [x] Expose authenticated synchronization history endpoint.
++- [x] Add bounded exponential retry scheduling and manual retry endpoint.
++- [x] Add dashboard synchronization history and retry control.
++- [x] Add GitHub Actions CI for Python tests/compile and JavaScript syntax.
++- [x] Ensure BIND export includes apex SOA and NS records.
++- [x] Test failed synchronization recovery end-to-end with a mocked PowerDNS outage.
++
++### Next release focus: real PowerDNS integration
+ 
+ ### Completed
+ - [x] Add DNS record update endpoint.
+@@ -19,7 +30,7 @@
+ - [x] Update dashboard with verification, edit/delete, BIND export, and PowerDNS sync actions.
+ 
+ ### Remaining
+-- [ ] Add persisted last-sync status, retries, and failure recovery (managed RRset ownership is already persisted).
++- [x] Add persisted last-sync status, retries, and failure recovery (manual retry endpoint; managed RRset ownership is persisted).
+ - [ ] Add real PowerDNS container integration tests.
+ - [x] Implement persistent per-username login throttling.
+ - [ ] Add administrator/user management APIs and edge per-IP rate limiting.
+@@ -28,4 +39,4 @@
+ - [ ] Complete public deployment and external propagation tests only after infrastructure exists.
+ 
+ ### Next action
+-Add DNS TXT timeout/malformed-response and live resolver integration tests, then add persisted sync status and a retry queue for failed PowerDNS operations. Keep public authority disabled until external infrastructure is proven.
++Add disposable real-PowerDNS integration tests, zone parser validation, and DNS TXT timeout/malformed-response coverage. Do not claim public DNS readiness until two external authoritative servers and registrar delegation are tested. Keep public authority disabled until external infrastructure is proven.
+diff -ruN a/apps/dashboard/app.js b/apps/dashboard/app.js
+--- a/apps/dashboard/app.js	2026-12-26 06:16:25.000000000 +0000
++++ b/apps/dashboard/app.js	2026-12-26 06:42:21.229628471 +0000
+@@ -4,11 +4,13 @@
+ async function boot(){try{const h=await fetch('/api/health').then(r=>r.json());$('health').textContent=h.status==='ok'?'API ONLINE':'API ERROR';const me=await api('/me');csrf=me.csrf;$('login').hidden=true;$('app').hidden=false;await loadDomains()}catch(e){$('login').hidden=false}}
+ $('loginForm').addEventListener('submit',async e=>{e.preventDefault();try{const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:$('username').value,password:$('password').value})});const d=await r.json();if(!r.ok)throw Error(d.error);csrf=d.csrf;await boot()}catch(x){$('loginError').textContent=x.message}});
+ $('logout').onclick=async()=>{try{await api('/logout',{method:'POST',body:'{}'})}catch{}location.reload()};
+-document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('.view').forEach(v=>v.hidden=v.id!==b.dataset.tab);if(b.dataset.tab==='audit')loadAudit()});
++document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('.view').forEach(v=>v.hidden=v.id!==b.dataset.tab);if(b.dataset.tab==='audit')loadAudit();if(b.dataset.tab==='sync')loadSyncJobs()});
+ $('newDomain').onclick=()=>$('domainDialog').showModal();$('cancelDomain').onclick=()=>$('domainDialog').close();
+ $('domainForm').onsubmit=async e=>{e.preventDefault();try{const d=await api('/domains',{method:'POST',body:JSON.stringify({name:$('domainName').value,expires_on:$('expires').value||null,notes:$('notes').value})});$('domainDialog').close();$('domainForm').reset();await loadDomains();showDomain(d.id)}catch(x){alert(x.message)}};
+ async function loadDomains(){const d=await api('/domains');domains=d.domains;$('count').textContent=domains.length;$('verified').textContent=domains.filter(x=>x.status==='verified').length;$('domainList').innerHTML=domains.map(x=>`<div class="domain-row" data-id="${x.id}"><div><b>${esc(x.name)}</b><small>${x.expires_on?'Expires '+esc(x.expires_on):'Expiration not recorded'}</small></div><span class="tag">${esc(x.status)}</span></div>`).join('')||'<p class="muted">No domains in inventory yet.</p>';document.querySelectorAll('.domain-row').forEach(x=>x.onclick=()=>showDomain(x.dataset.id))}
+ async function showDomain(id){try{const d=await api('/domains/'+id);const x=d.domain,z=d.zone;$('domainDetail').hidden=false;$('domainDetail').innerHTML=`<h2>${esc(x.name)}</h2><p>Status: <b>${esc(x.status)}</b> · SOA serial: ${z.serial}</p><div class="actions"><button id="exportBtn" class="ghost">Export BIND zone</button>${x.status==='verified'?'<button id="syncBtn">Sync to PowerDNS</button>':'<button id="verifyBtn" class="ghost">Check public TXT challenge</button>'}</div><h3>Ownership verification</h3><p>Publish this TXT record at your current DNS provider. Verification queries public DNS through the configured resolver.</p><div class="challenge">Name: _saa-verify.${esc(x.name)}<br>Value: ${esc(x.ownership_token)}</div><h3>DNS records</h3><table class="record-table"><thead><tr><th>Name</th><th>Type</th><th>Content</th><th>TTL</th><th>Actions</th></tr></thead><tbody>${d.records.map(r=>`<tr><td>${esc(r.name)}</td><td>${esc(r.type)}</td><td>${esc(r.content)}</td><td>${r.ttl}</td><td><button class="ghost" data-edit="${r.id}" data-content="${esc(r.content)}">Edit</button> <button class="ghost" data-del="${r.id}">Delete</button></td></tr>`).join('')}</tbody></table><h3>Add record</h3><form id="recordForm"><label>Owner name<input name="name" value="@"></label><label>Type<select name="type">${['A','AAAA','CNAME','MX','TXT','NS','CAA','SRV','PTR'].map(t=>`<option>${t}</option>`).join('')}</select></label><label>Content<input name="content" required></label><label>TTL<input name="ttl" type="number" min="60" max="86400" value="3600"></label><label>Priority (where applicable)<input name="priority" type="number" value="0"></label><button>Add DNS record</button></form>`;$('exportBtn').onclick=()=>{location.href=`/api/domains/${id}/export`};if($('verifyBtn'))$('verifyBtn').onclick=async()=>{try{await api(`/domains/${id}/verify`,{method:'POST',body:'{}'});await loadDomains();showDomain(id)}catch(e){alert(e.message)}};if($('syncBtn'))$('syncBtn').onclick=async()=>{try{const result=await api(`/domains/${id}/sync`,{method:'POST',body:'{}'});alert(`PowerDNS sync accepted. ${result.rrsets} RRsets applied; ${result.deleted_stale_rrsets} stale RRsets removed.`)}catch(e){alert(e.message)}};$('recordForm').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);try{await api(`/domains/${id}/records`,{method:'POST',body:JSON.stringify(Object.fromEntries(f))});showDomain(id)}catch(e){alert(e.message)}};document.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{if(confirm('Delete this record?')){await api('/records/'+b.dataset.del,{method:'DELETE'});showDomain(id)}});document.querySelectorAll('[data-edit]').forEach(b=>b.onclick=async()=>{const current=b.dataset.content;const content=prompt('New record content:',current);if(content===null||content===current)return;const r=d.records.find(x=>String(x.id)===b.dataset.edit);try{await api('/records/'+r.id,{method:'PUT',body:JSON.stringify({name:r.name,type:r.type,content,ttl:r.ttl,priority:r.priority})});showDomain(id)}catch(e){alert(e.message)}})}catch(e){alert(e.message)}}
++$('retrySync').onclick=async()=>{try{const result=await api('/sync-jobs/retry',{method:'POST',body:'{}'});alert(`Retried ${result.retried} synchronization job(s).`);loadSyncJobs()}catch(e){alert(e.message)}};
++async function loadSyncJobs(){const d=await api('/sync-jobs');$('syncList').innerHTML=d.jobs.map(x=>`<p><b>${esc(x.domain)}</b> · <span class="tag">${esc(x.status)}</span><br><span class="muted">Attempt ${x.attempts} · ${new Date(x.requested_at*1000).toLocaleString()}</span>${x.error?`<br><span class="error">${esc(x.error)}</span>`:''}</p>`).join('')||'<p class="muted">No synchronization jobs yet.</p>'}
+ async function loadAudit(){const d=await api('/audit');$('auditList').innerHTML=d.events.map(x=>`<p><b>${esc(x.action)}</b> — ${esc(x.target)} <span class="muted">by ${esc(x.actor)} · ${new Date(x.created_at*1000).toLocaleString()}</span></p>`).join('')||'No events yet.'}
+ function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+ boot();
+\ No newline at end of file
+diff -ruN a/apps/dashboard/index.html b/apps/dashboard/index.html
+--- a/apps/dashboard/index.html	2026-12-26 06:08:36.000000000 +0000
++++ b/apps/dashboard/index.html	2026-12-26 06:42:21.225928033 +0000
+@@ -2,9 +2,10 @@
+ <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SAA Domain System</title><link rel="stylesheet" href="/static/style.css"></head>
+ <body><header><div class="brand"><span class="mark">SAA</span><div><b>DOMAIN SYSTEM</b><small>PUBLIC DNS OPERATIONS</small></div></div><span id="health" class="pill">Connecting…</span></header>
+ <main><section id="login" class="panel narrow"><h1>Operator access</h1><p>Authenticate to manage SAA domain inventory and DNS zones.</p><form id="loginForm"><label>Username<input id="username" autocomplete="username" required value="founder"></label><label>Password<input id="password" type="password" autocomplete="current-password" required></label><button>Sign in</button><p id="loginError" class="error"></p></form></section>
+-<section id="app" hidden><nav><button data-tab="overview" class="active">Overview</button><button data-tab="domains">Domains & zones</button><button data-tab="audit">Audit log</button><button id="logout" class="ghost">Sign out</button></nav>
++<section id="app" hidden><nav><button data-tab="overview" class="active">Overview</button><button data-tab="domains">Domains & zones</button><button data-tab="sync">DNS sync</button><button data-tab="audit">Audit log</button><button id="logout" class="ghost">Sign out</button></nav>
+ <div id="overview" class="view"><div class="hero"><div><small>STREET ANSWER ARTSPACE / INFRASTRUCTURE</small><h1>Domain control plane</h1><p>One place to inventory domains, verify ownership and maintain DNS zone data.</p></div><div class="status-card"><span class="dot"></span><b>Management API online</b><small>Public authority not yet activated</small></div></div><div class="grid"><article><small>REGISTERED IN INVENTORY</small><strong id="count">0</strong><span>Domains tracked</span></article><article><small>OWNERSHIP STATUS</small><strong id="verified">0</strong><span>Verified records</span></article><article><small>DNS AUTHORITY</small><strong>STAGED</strong><span>Requires public NS delegation</span></article></div><div class="panel"><h2>Operational boundary</h2><p>This application manages records; it does not register domains or create a public TLD. Public DNS requires reachable authoritative nameservers, static public IPs, and registrar-side delegation.</p></div></div>
+ <div id="domains" class="view" hidden><div class="section-head"><div><h1>Domains & zones</h1><p>Inventory, ownership challenge and DNS records.</p></div><button id="newDomain">+ Add domain</button></div><div id="domainList" class="domain-list"></div><div id="domainDetail" class="panel" hidden></div></div>
++<div id="sync" class="view" hidden><div class="section-head"><div><h1>DNS synchronization</h1><p>Persistent PowerDNS sync history and retry queue.</p></div><button id="retrySync" class="ghost">Retry eligible failures</button></div><div id="syncList" class="panel"></div></div>
+ <div id="audit" class="view" hidden><h1>Audit log</h1><div id="auditList" class="panel"></div></div></section></main>
+ <dialog id="domainDialog"><form id="domainForm"><h2>Add public domain</h2><label>Fully-qualified domain<input id="domainName" placeholder="streetanswer.org" required></label><label>Expiration date (optional)<input id="expires" type="date"></label><label>Administrative notes<textarea id="notes"></textarea></label><div class="actions"><button type="button" class="ghost" id="cancelDomain">Cancel</button><button>Add to inventory</button></div></form></dialog>
+ <script src="/static/app.js" defer></script></body></html>
+\ No newline at end of file
+diff -ruN a/docs/SYNC-OPERATIONS.md b/docs/SYNC-OPERATIONS.md
+--- a/docs/SYNC-OPERATIONS.md	1970-01-01 00:00:00.000000000 +0000
++++ b/docs/SYNC-OPERATIONS.md	2026-12-26 06:43:08.703704284 +0000
+@@ -0,0 +1,27 @@
++# DNS synchronization operations
++
++The management API persists every PowerDNS synchronization request in `sync_jobs`.
++A job moves through `pending`, `succeeded`, or `failed`; attempts, timestamps,
++result JSON, and bounded error details are retained in SQLite.
++
++## API
++
++- `GET /api/sync-jobs` — authenticated history, newest 100 jobs.
++- `POST /api/domains/{id}/sync` — start a synchronization for a verified domain.
++- `POST /api/sync-jobs/retry` — retry eligible failed jobs. Requires an authenticated
++  admin or operator session and CSRF token. The endpoint processes at most 20 jobs.
++
++Failed jobs become eligible after exponential backoff starting at 30 seconds and
++capped at one hour. Retry is intentionally operator-triggered; this release does
++not run a background worker. A successful retry reconciles the current database
++state, not a stale snapshot from the original request.
++
++The application only deletes stale RRsets previously recorded in
++`managed_rrsets`. Existing RRsets not previously managed by SAA are preserved.
++
++## Operational caution
++
++A successful API sync confirms that PowerDNS accepted the zone update. It does not
++prove registrar delegation, public reachability, DNSSEC validity, or propagation.
++Validate the zone on the authoritative server and query it from an independent
++network before production use.
+diff -ruN a/saa_domain/__init__.py b/saa_domain/__init__.py
+--- a/saa_domain/__init__.py	2026-12-26 06:08:36.000000000 +0000
++++ b/saa_domain/__init__.py	2026-12-26 06:42:43.756537355 +0000
+@@ -1 +1 @@
+-__version__ = "0.1.0"
++__version__ = "0.3.0"
+Binary files a/saa_domain/__pycache__/__init__.cpython-313.pyc and b/saa_domain/__pycache__/__init__.cpython-313.pyc differ
+Binary files a/saa_domain/__pycache__/__main__.cpython-313.pyc and b/saa_domain/__pycache__/__main__.cpython-313.pyc differ
+Binary files a/saa_domain/__pycache__/db.cpython-313.pyc and b/saa_domain/__pycache__/db.cpython-313.pyc differ
+Binary files a/saa_domain/__pycache__/dns.cpython-313.pyc and b/saa_domain/__pycache__/dns.cpython-313.pyc differ
+Binary files a/saa_domain/__pycache__/security.cpython-313.pyc and b/saa_domain/__pycache__/security.cpython-313.pyc differ
+Binary files a/saa_domain/__pycache__/server.cpython-313.pyc and b/saa_domain/__pycache__/server.cpython-313.pyc differ
+Binary files a/saa_domain/__pycache__/validation.cpython-313.pyc and b/saa_domain/__pycache__/validation.cpython-313.pyc differ
+diff -ruN a/saa_domain/db.py b/saa_domain/db.py
+--- a/saa_domain/db.py	2026-12-26 06:20:10.000000000 +0000
++++ b/saa_domain/db.py	2026-12-26 06:41:55.125390650 +0000
+@@ -8,6 +8,9 @@
+ CREATE TABLE IF NOT EXISTS records(id INTEGER PRIMARY KEY, zone_id INTEGER NOT NULL REFERENCES zones(id) ON DELETE CASCADE, name TEXT NOT NULL, type TEXT NOT NULL, content TEXT NOT NULL, ttl INTEGER NOT NULL DEFAULT 3600, priority INTEGER NOT NULL DEFAULT 0, disabled INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+ CREATE INDEX IF NOT EXISTS idx_records_zone ON records(zone_id);
+ CREATE TABLE IF NOT EXISTS managed_rrsets(zone_id INTEGER NOT NULL REFERENCES zones(id) ON DELETE CASCADE, name TEXT NOT NULL, type TEXT NOT NULL, PRIMARY KEY(zone_id,name,type));
++CREATE TABLE IF NOT EXISTS sync_jobs(id INTEGER PRIMARY KEY, zone_id INTEGER NOT NULL REFERENCES zones(id) ON DELETE CASCADE, status TEXT NOT NULL CHECK(status IN ('pending','succeeded','failed')), attempts INTEGER NOT NULL DEFAULT 0, requested_by TEXT NOT NULL, requested_at INTEGER NOT NULL, completed_at INTEGER, next_retry_at INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '', result TEXT NOT NULL DEFAULT '{}');
++CREATE INDEX IF NOT EXISTS idx_sync_jobs_zone ON sync_jobs(zone_id, id DESC);
++CREATE INDEX IF NOT EXISTS idx_sync_jobs_retry ON sync_jobs(status,next_retry_at);
+ CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY, actor TEXT NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL, detail TEXT NOT NULL, created_at INTEGER NOT NULL);
+ """
+ class Database:
+diff -ruN a/saa_domain/dns.py b/saa_domain/dns.py
+--- a/saa_domain/dns.py	2026-12-26 06:18:57.000000000 +0000
++++ b/saa_domain/dns.py	2026-12-26 06:42:43.756828802 +0000
+@@ -158,8 +158,10 @@
+     # Monotonic YYYYMMDDnn serial, with fallback to previous+1 for clock anomalies.
+     today=int(time.strftime("%Y%m%d"))*100
+     return max(today, int(previous)+1)
+-def bind_zone(domain, serial, records):
+-    lines=[f"$ORIGIN {domain}.", "$TTL 3600", f"@ IN SOA ns1.{domain}. hostmaster.{domain}. ({serial} 3600 900 1209600 300)"]
++def bind_zone(domain, serial, records, nameservers=None):
++    nameservers=nameservers or [f"ns1.{domain}.",f"ns2.{domain}."]
++    lines=[f"$ORIGIN {domain}.", "$TTL 3600", f"@ IN SOA {nameservers[0]} hostmaster.{domain}. ({serial} 3600 900 1209600 300)"]
++    lines.extend(f"@ IN NS {ns.rstrip('.')}." for ns in nameservers)
+     for r in records:
+         owner="@" if r["name"]==domain else r["name"].removesuffix("."+domain)
+         typ=r["type"]; content=r["content"]
+diff -ruN a/saa_domain/server.py b/saa_domain/server.py
+--- a/saa_domain/server.py	2026-12-26 06:20:10.000000000 +0000
++++ b/saa_domain/server.py	2026-12-26 06:42:43.757282413 +0000
+@@ -24,7 +24,7 @@
+             (actor,action,target,detail[:1000],int(time.time())))
+ APP=None
+ class Handler(BaseHTTPRequestHandler):
+-    server_version="SAA-Domain/0.1"
++    server_version="SAA-Domain/0.3.0"
+     def log_message(self, fmt, *args): pass
+     def send_json(self, status, obj, headers=None):
+         b=json.dumps(obj).encode()
+@@ -63,7 +63,7 @@
+         if path=="/": return self.static("index.html")
+         if path.startswith("/static/"): return self.static(path.removeprefix("/static/"))
+         if path=="/api/health":
+-            return self.send_json(200,{"status":"ok","version":"0.2.0","public_authority_active":False,"features":{"management_api":True,"sqlite":True,"powerdns_adapter":True,"powerdns_sync_endpoint":True,"record_update_api":True,"bind_export":True,"dns_txt_verification":True,"dnssec_operational":False,"secondary_ns_operational":False}})
++            return self.send_json(200,{"status":"ok","version":"0.3.0","public_authority_active":False,"features":{"management_api":True,"sqlite":True,"powerdns_adapter":True,"powerdns_sync_endpoint":True,"record_update_api":True,"bind_export":True,"dns_txt_verification":True,"persistent_sync_status":True,"manual_sync_retry":True,"dnssec_operational":False,"secondary_ns_operational":False}})
+         u=self.require()
+         if not u:return
+         if path=="/api/me": return self.send_json(200,{"username":u["username"],"role":u["role"],"csrf":u["csrf"]})
+@@ -73,7 +73,10 @@
+             if not d:return self.send_json(404,{"error":"Domain not found"})
+             z=APP.db.one("SELECT * FROM zones WHERE domain_id=?",(did,))
+             records=[dict(x) for x in APP.db.all("SELECT * FROM records WHERE zone_id=? ORDER BY name,type",(z["id"],))]
+-            content=bind_zone(d["name"],z["serial"],records).encode()
++            ns_config=os.getenv("POWERDNS_NAMESERVERS","").strip()
++            ns_values=ns_config.split(",") if ns_config else [f"ns1.{d['name']}",f"ns2.{d['name']}"]
++            ns_values=[x.strip().rstrip(".")+"." for x in ns_values if x.strip()]
++            content=bind_zone(d["name"],z["serial"],records,ns_values).encode()
+             self.send_response(200); self.send_header("Content-Type","text/dns; charset=utf-8")
+             self.send_header("Content-Disposition",f'attachment; filename="{d["name"]}.zone"')
+             self.send_header("Content-Length",str(len(content))); self.security_headers(); self.end_headers(); self.wfile.write(content); return
+@@ -87,6 +90,9 @@
+             z=APP.db.one("SELECT * FROM zones WHERE domain_id=?",(did,))
+             records=APP.db.all("SELECT * FROM records WHERE zone_id=? ORDER BY name,type",(z["id"],)) if z else []
+             return self.send_json(200,{"domain":dict(d),"zone":dict(z) if z else None,"records":[dict(x) for x in records]})
++        if path=="/api/sync-jobs":
++            rows=APP.db.all("SELECT j.id,j.status,j.attempts,j.requested_by,j.requested_at,j.completed_at,j.next_retry_at,j.error,j.result,d.name AS domain FROM sync_jobs j JOIN zones z ON z.id=j.zone_id JOIN domains d ON d.id=z.domain_id ORDER BY j.id DESC LIMIT 100")
++            return self.send_json(200,{"jobs":[dict(x) for x in rows]})
+         if path=="/api/audit":
+             rows=APP.db.all("SELECT actor,action,target,detail,created_at FROM audit ORDER BY id DESC LIMIT 200")
+             return self.send_json(200,{"events":[dict(x) for x in rows]})
+@@ -163,22 +169,18 @@
+             if not d:return self.send_json(404,{"error":"Domain not found"})
+             if d["status"]!="verified":return self.send_json(409,{"error":"Verify domain ownership before syncing to authoritative DNS"})
+             z=APP.db.one("SELECT * FROM zones WHERE domain_id=?",(did,))
+-            records=[dict(x) for x in APP.db.all("SELECT * FROM records WHERE zone_id=? ORDER BY name,type",(z["id"],))]
+-            managed=[dict(x) for x in APP.db.all("SELECT name,type FROM managed_rrsets WHERE zone_id=?",(z["id"],))]
+-            ns_config=os.getenv("POWERDNS_NAMESERVERS","").strip()
+-            ns_values=ns_config.split(",") if ns_config else [f"ns1.{d['name']}",f"ns2.{d['name']}"]
+-            nameservers=[x.strip().rstrip(".")+"." for x in ns_values if x.strip()]
+-            try:
+-                result=configured_powerdns().sync_zone(d["name"],records,nameservers,managed)
+-                new_managed=result.pop("managed_rrsets")
+-                APP.db.execute("DELETE FROM managed_rrsets WHERE zone_id=?",(z["id"],))
+-                for item in new_managed:
+-                    APP.db.execute("INSERT INTO managed_rrsets(zone_id,name,type) VALUES(?,?,?)",(z["id"],item["name"],item["type"]))
+-                APP.audit(u["username"],"zone.sync",d["name"],json.dumps(result))
+-                return self.send_json(200,{"ok":True,**result})
+-            except Exception as e:
+-                APP.audit(u["username"],"zone.sync.failed",d["name"],str(e))
+-                return self.send_json(502,{"error":"PowerDNS synchronization failed","detail":str(e)[:300]})
++            job=APP.db.execute("INSERT INTO sync_jobs(zone_id,status,attempts,requested_by,requested_at) VALUES(?,'pending',0,?,?)",(z["id"],u["username"],int(time.time()))).lastrowid
++            return self.run_sync_job(job,d,z,u["username"])
++        if path=="/api/sync-jobs/retry":
++            jobs=APP.db.all("SELECT j.id,z.id AS zone_id,d.id AS domain_id FROM sync_jobs j JOIN zones z ON z.id=j.zone_id JOIN domains d ON d.id=z.domain_id WHERE j.status='failed' AND j.next_retry_at<=? ORDER BY j.id LIMIT 20",(int(time.time()),))
++            results=[]
++            for jobrow in jobs:
++                d=APP.db.one("SELECT * FROM domains WHERE id=?",(jobrow["domain_id"],))
++                z=APP.db.one("SELECT * FROM zones WHERE id=?",(jobrow["zone_id"],))
++                if d and z and d["status"]=="verified":
++                    result=self.run_sync_job(jobrow["id"],d,z,u["username"],respond=False)
++                    results.append(result)
++            return self.send_json(200,{"retried":len(results),"results":results})
+         if path.startswith("/api/domains/") and path.endswith("/records"):
+             did=path.split("/")[3]; d=APP.db.one("SELECT * FROM domains WHERE id=?",(did,))
+             if not d:return self.send_json(404,{"error":"Domain not found"})
+@@ -195,6 +197,34 @@
+                 return self.send_json(201,{"id":cur.lastrowid,"serial":serial})
+             except Exception as e:return self.send_json(400,{"error":str(e)})
+         return self.send_json(404,{"error":"Not found"})
++    def run_sync_job(self, job_id, domain, zone, actor, respond=True):
++        records=[dict(x) for x in APP.db.all("SELECT * FROM records WHERE zone_id=? ORDER BY name,type",(zone["id"],))]
++        managed=[dict(x) for x in APP.db.all("SELECT name,type FROM managed_rrsets WHERE zone_id=?",(zone["id"],))]
++        ns_config=os.getenv("POWERDNS_NAMESERVERS","").strip()
++        ns_values=ns_config.split(",") if ns_config else [f"ns1.{domain['name']}",f"ns2.{domain['name']}"]
++        nameservers=[x.strip().rstrip(".")+"." for x in ns_values if x.strip()]
++        now=int(time.time())
++        APP.db.execute("UPDATE sync_jobs SET status='pending',attempts=attempts+1,requested_by=?,requested_at=?,error='' WHERE id=?",(actor,now,job_id))
++        try:
++            result=configured_powerdns().sync_zone(domain["name"],records,nameservers,managed)
++            new_managed=result.pop("managed_rrsets")
++            APP.db.execute("DELETE FROM managed_rrsets WHERE zone_id=?",(zone["id"],))
++            for item in new_managed:
++                APP.db.execute("INSERT INTO managed_rrsets(zone_id,name,type) VALUES(?,?,?)",(zone["id"],item["name"],item["type"]))
++            APP.db.execute("UPDATE sync_jobs SET status='succeeded',completed_at=?,next_retry_at=0,error='',result=? WHERE id=?",(now,json.dumps(result),job_id))
++            APP.audit(actor,"zone.sync",domain["name"],json.dumps(result))
++            payload={"ok":True,"job_id":job_id,**result}
++            if respond:return self.send_json(200,payload)
++            return payload
++        except Exception as exc:
++            attempts=APP.db.one("SELECT attempts FROM sync_jobs WHERE id=?",(job_id,))["attempts"]
++            delay=min(3600,30*(2**min(max(attempts-1,0),7)))
++            message=str(exc)[:300]
++            APP.db.execute("UPDATE sync_jobs SET status='failed',completed_at=?,next_retry_at=?,error=?,result='{}' WHERE id=?",(now,now+delay,message,job_id))
++            APP.audit(actor,"zone.sync.failed",domain["name"],message)
++            payload={"ok":False,"job_id":job_id,"error":"PowerDNS synchronization failed","detail":message,"retry_after":delay}
++            if respond:return self.send_json(502,payload)
++            return payload
+     def do_DELETE(self):
+         path=urllib.parse.urlparse(self.path).path
+         u=self.require(("admin","operator"))
+Binary files a/tests/__pycache__/test_api.cpython-313.pyc and b/tests/__pycache__/test_api.cpython-313.pyc differ
+Binary files a/tests/__pycache__/test_dns.cpython-313.pyc and b/tests/__pycache__/test_dns.cpython-313.pyc differ
+Binary files a/tests/__pycache__/test_security.cpython-313.pyc and b/tests/__pycache__/test_security.cpython-313.pyc differ
+Binary files a/tests/__pycache__/test_validation.cpython-313.pyc and b/tests/__pycache__/test_validation.cpython-313.pyc differ
+diff -ruN a/tests/test_api.py b/tests/test_api.py
+--- a/tests/test_api.py	2026-12-26 06:20:10.000000000 +0000
++++ b/tests/test_api.py	2026-12-26 06:42:03.799073946 +0000
+@@ -105,6 +105,37 @@
+   self.assertEqual([(x['name'],x['type']) for x in managed],[('www','A')])
+ 
+ 
++ def test_failed_sync_is_persisted_and_retryable(self):
++  from unittest.mock import patch
++  status,login,h=self.req('/api/login','POST',{'username':'tester','password':'test-password-strong-123'},{'Content-Type':'application/json'})
++  cookie=h['Set-Cookie'].split(';')[0]
++  headers={'Cookie':cookie,'X-CSRF-Token':login['csrf'],'Content-Type':'application/json'}
++  status,created,_=self.req('/api/domains','POST',{'name':'retry-test.example.org'},headers)
++  did=created['id']
++  with patch('saa_domain.server.verify_domain_txt',return_value=True):
++   status,_,_=self.req(f'/api/domains/{did}/verify','POST',{},headers)
++  self.assertEqual(status,200)
++  class Broken:
++   def sync_zone(self,*args): raise RuntimeError('temporary PowerDNS outage')
++  with patch('saa_domain.server.configured_powerdns',return_value=Broken()):
++   status,result,_=self.req(f'/api/domains/{did}/sync','POST',{},headers)
++  self.assertEqual(status,502)
++  self.assertEqual(result['retry_after'],30)
++  jobs_status,jobs,_=self.req('/api/sync-jobs',headers={'Cookie':cookie})
++  self.assertEqual(jobs_status,200)
++  job=next(x for x in jobs['jobs'] if x['id']==result['job_id'])
++  self.assertEqual(job['status'],'failed')
++  server.APP.db.execute('UPDATE sync_jobs SET next_retry_at=0 WHERE id=?',(result['job_id'],))
++  class Healthy:
++   def sync_zone(self,*args): return {'zone':'retry-test.example.org.','rrsets':0,'deleted_stale_rrsets':0,'created':True,'synced':True,'managed_rrsets':[]}
++  with patch('saa_domain.server.configured_powerdns',return_value=Healthy()):
++   retry_status,retry,_=self.req('/api/sync-jobs/retry','POST',{},headers)
++  self.assertEqual(retry_status,200)
++  self.assertEqual(retry['retried'],1)
++  final=server.APP.db.one('SELECT status,attempts FROM sync_jobs WHERE id=?',(result['job_id'],))
++  self.assertEqual(final['status'],'succeeded')
++  self.assertEqual(final['attempts'],2)
++
+  def test_login_throttle_persists_and_blocks(self):
+   for _ in range(7):
+    status,_,_=self.req('/api/login','POST',{'username':'throttle-user','password':'wrong'},{'Content-Type':'application/json'})
+diff -ruN a/tests/test_dns.py b/tests/test_dns.py
+--- a/tests/test_dns.py	2026-12-26 06:18:57.000000000 +0000
++++ b/tests/test_dns.py	2026-12-26 06:42:51.915931197 +0000
+@@ -5,7 +5,7 @@
+  def test_serial_increases(self): self.assertGreater(next_serial(2026010101),2026010101)
+  def test_bind_export(self):
+   z=bind_zone('example.org',2026010101,[{'name':'example.org','type':'A','content':'192.0.2.1','ttl':300}])
+-  self.assertIn('SOA',z); self.assertIn('192.0.2.1',z)
++  self.assertIn('SOA',z); self.assertIn('192.0.2.1',z); self.assertIn('IN NS ns1.example.org.',z); self.assertIn('IN NS ns2.example.org.',z)
+  def test_powerdns_zone_sync_create_and_replace(self):
+   client=PowerDNS("http://127.0.0.1:8081","secret")
+   calls=[]
