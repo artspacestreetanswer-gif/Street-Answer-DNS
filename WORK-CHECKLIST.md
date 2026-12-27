@@ -89,3 +89,29 @@ Add disposable real-PowerDNS integration tests, zone parser validation, and DNS 
 
 ### Next action
 Add ownership verification and abuse controls before exposing hostname registration beyond the trusted SAA administrator.
+## Milestone 0.6.0 — wildcard bootstrap and router hardening
+
+### Completed in source
+- [x] Use one shared wildcard DNS record for all SAA project subdomains.
+- [x] Add API bootstrap to create the wildcard Worker route and DNS record.
+- [x] Create route first, then publish wildcard DNS.
+- [x] Protect pre-existing wildcard DNS records and Worker routes.
+- [x] Project registration now writes only hostname-to-upstream mapping in D1.
+- [x] Project deletion leaves shared wildcard DNS intact.
+- [x] Reject IP literals and local/internal upstream names.
+- [x] Remove untrusted forwarding headers and set trusted proxy headers.
+- [x] Preserve upstream base path.
+- [x] Add mocked tests for bootstrap and conflict cases.
+- [x] Update deployment docs, roadmap, and checklist.
+
+### External verification still required
+- [ ] Use a real delegated parent zone and scoped Cloudflare API token.
+- [ ] Apply D1 migrations and deploy Worker.
+- [ ] Call `POST /v1/bootstrap` and verify API success.
+- [ ] Confirm wildcard DNS resolution and Worker route match from independent networks.
+- [ ] Confirm HTTPS certificate and route to at least one real SAA project.
+- [ ] Test origin redirects, cookies, large uploads, and non-GET requests.
+- [ ] Add origin ownership challenge, API rate limits, and admin token rotation.
+
+### Next action
+Run the first live bootstrap after SAA has an authorized Cloudflare zone, token, D1 database, and delegated parent domain. Do not label the public platform operational before independent DNS/TLS checks pass.

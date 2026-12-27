@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isAllowedHostname, normalizeUpstream, ensureDnsRecord, removeDnsRecord } from "../src/index.js";
+import { isAllowedHostname, normalizeUpstream, ensureWildcardDns, ensureWorkerRoute, bootstrapRouter } from "../src/index.js";
 test("accepts nested hostnames only under configured parent",()=>{
  assert.equal(isAllowedHostname("suck.projects.example.org","example.org"),true);
  assert.equal(isAllowedHostname("example.org","example.org"),false);
@@ -11,45 +11,67 @@ test("rejects malformed hostname labels",()=>{
  assert.equal(isAllowedHostname("bad_.example.org","example.org"),false);
  assert.equal(isAllowedHostname("a..example.org","example.org"),false);
 });
-test("normalizes secure upstream URLs",()=>{
+test("normalizes secure public DNS upstream URLs",()=>{
  assert.equal(normalizeUpstream("https://project.vercel.app/"),"https://project.vercel.app");
  assert.throws(()=>normalizeUpstream("http://project.example"));
  assert.throws(()=>normalizeUpstream("https://user:pass@example.com"));
  assert.throws(()=>normalizeUpstream("https://127.0.0.1"));
  assert.throws(()=>normalizeUpstream("https://localhost"));
+ assert.throws(()=>normalizeUpstream("https://[::1]"));
+ assert.throws(()=>normalizeUpstream("https://service.internal"));
 });
-test("creates a proxied CNAME through Cloudflare DNS API",async()=>{
+test("creates one wildcard proxied DNS record",async()=>{
  const original=globalThis.fetch;let calls=[];
  globalThis.fetch=async(url,options={})=>{
   calls.push({url:String(url),options});
-  if(!options.method||options.method==="GET")return Response.json({success:true,result:[]});
-  return Response.json({success:true,result:{id:"record-1",content:"router.workers.dev",proxied:true}});
+  if(!options.method)return Response.json({success:true,result:[]});
+  return Response.json({success:true,result:{id:"wildcard-1",name:"*.example.org",content:"router.workers.dev",proxied:true}});
  };
  try{
-  const result=await ensureDnsRecord({CF_API_TOKEN:"token",CF_ZONE_ID:"zone",SAA_ROUTER_TARGET:"router.workers.dev"},"suck.example.org");
-  assert.equal(result.id,"record-1");
+  const result=await ensureWildcardDns({CF_API_TOKEN:"token",CF_ZONE_ID:"zone",SAA_PARENT_DOMAIN:"example.org",SAA_ROUTER_TARGET:"router.workers.dev"});
+  assert.equal(result.name,"*.example.org");assert.equal(result.content,"router.workers.dev");
   assert.equal(calls[1].options.method,"POST");
   const payload=JSON.parse(calls[1].options.body);
   assert.equal(payload.type,"CNAME");assert.equal(payload.proxied,true);
   assert.equal(payload.comment,"managed-by:saa-domain-router");
  }finally{globalThis.fetch=original;}
 });
-test("refuses to overwrite an unmanaged DNS record",async()=>{
+test("does not overwrite an unmanaged wildcard DNS record",async()=>{
  const original=globalThis.fetch;
- globalThis.fetch=async()=>Response.json({success:true,result:[{id:"external",content:"elsewhere.example.net",comment:"owned by someone else"}]});
- try{
-  await assert.rejects(()=>ensureDnsRecord({CF_API_TOKEN:"token",CF_ZONE_ID:"zone",SAA_ROUTER_TARGET:"router.workers.dev"},"suck.example.org"),/not managed by SAA/);
- }finally{globalThis.fetch=original;}
+ globalThis.fetch=async()=>Response.json({success:true,result:[{id:"external",name:"*.example.org",comment:"someone else"}]});
+ try{await assert.rejects(()=>ensureWildcardDns({CF_API_TOKEN:"token",CF_ZONE_ID:"zone",SAA_PARENT_DOMAIN:"example.org",SAA_ROUTER_TARGET:"router.workers.dev"}),/not managed by SAA/);}
+ finally{globalThis.fetch=original;}
 });
-test("deletes only SAA-managed DNS records",async()=>{
+test("creates wildcard Worker route for the configured script",async()=>{
  const original=globalThis.fetch;let calls=[];
  globalThis.fetch=async(url,options={})=>{
   calls.push({url:String(url),options});
-  if(!options.method)return Response.json({success:true,result:[{id:"mine",comment:"managed-by:saa-domain-router"}]});
-  return Response.json({success:true,result:{id:"mine"}});
+  if(!options.method)return Response.json({success:true,result:[]});
+  return Response.json({success:true,result:{id:"route-1",pattern:"*.example.org/*",script:"saa-domain-router"}});
  };
  try{
-  assert.equal(await removeDnsRecord({CF_API_TOKEN:"token",CF_ZONE_ID:"zone"},"suck.example.org"),true);
-  assert.equal(calls[1].options.method,"DELETE");
+  const result=await ensureWorkerRoute({CF_API_TOKEN:"token",CF_ZONE_ID:"zone",SAA_PARENT_DOMAIN:"example.org"});
+  assert.equal(result.pattern,"*.example.org/*");
+  assert.equal(JSON.parse(calls[1].options.body).script,"saa-domain-router");
+ }finally{globalThis.fetch=original;}
+});
+test("refuses to steal a wildcard route owned by another Worker",async()=>{
+ const original=globalThis.fetch;
+ globalThis.fetch=async()=>Response.json({success:true,result:[{id:"route-2",pattern:"*.example.org/*",script:"other-worker"}]});
+ try{await assert.rejects(()=>ensureWorkerRoute({CF_API_TOKEN:"token",CF_ZONE_ID:"zone",SAA_PARENT_DOMAIN:"example.org"}),/another script/);}
+ finally{globalThis.fetch=original;}
+});
+test("bootstrap installs Worker route before publishing wildcard DNS",async()=>{
+ const original=globalThis.fetch;let calls=[];
+ globalThis.fetch=async(url,options={})=>{
+  calls.push({url:String(url),options});
+  if(!options.method)return Response.json({success:true,result:[]});
+  if(String(url).includes("/workers/routes"))return Response.json({success:true,result:{id:"route",pattern:"*.example.org/*",script:"saa-domain-router"}});
+  return Response.json({success:true,result:{id:"dns",name:"*.example.org",content:"router.workers.dev",proxied:true}});
+ };
+ try{
+  const result=await bootstrapRouter({CF_API_TOKEN:"token",CF_ZONE_ID:"zone",SAA_PARENT_DOMAIN:"example.org",SAA_ROUTER_TARGET:"router.workers.dev"});
+  assert.equal(result.route.pattern,"*.example.org/*");
+  assert.ok(calls.findIndex(x=>x.url.includes("/workers/routes")&&x.options.method==="POST")<calls.findIndex(x=>x.url.includes("/dns_records")&&x.options.method==="POST"));
  }finally{globalThis.fetch=original;}
 });

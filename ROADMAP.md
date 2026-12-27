@@ -74,3 +74,16 @@ SAA Domain is evolving from a DNS inventory into a domain platform: a stable pro
 - [ ] Verify DNS API operations against a real disposable Cloudflare zone.
 - [ ] Add rate limiting, hostname ownership challenge, and per-project credentials.
 - [ ] Verify end-to-end routing and TLS using an actually delegated parent domain.
+## Completed in 0.6.0 source — wildcard router bootstrap and routing hardening
+- [x] Replace per-project DNS records with one shared proxied wildcard CNAME.
+- [x] Add authenticated bootstrap endpoint to install wildcard Worker route and wildcard DNS.
+- [x] Create Worker route before publishing wildcard DNS.
+- [x] Refuse to overwrite wildcard DNS or Worker routes owned by another service.
+- [x] Keep project hostname create/delete operations in D1; retain shared wildcard DNS when a project is removed.
+- [x] Reject IP-literal and local/internal upstream hostnames.
+- [x] Strip caller-supplied forwarding headers before setting trusted proxy headers.
+- [x] Preserve configured upstream base paths.
+- [x] Add mocked tests for wildcard DNS, Worker route, conflicts, bootstrap ordering, and upstream validation.
+- [ ] Verify bootstrap against a real Cloudflare zone and account token.
+- [ ] Verify DNS, Worker route matching, TLS, and origin behavior from an independent network.
+- [ ] Add origin ownership challenge, API rate limits, and admin token rotation.
