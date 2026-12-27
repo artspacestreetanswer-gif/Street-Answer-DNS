@@ -87,3 +87,12 @@ SAA Domain is evolving from a DNS inventory into a domain platform: a stable pro
 - [ ] Verify bootstrap against a real Cloudflare zone and account token.
 - [ ] Verify DNS, Worker route matching, TLS, and origin behavior from an independent network.
 - [ ] Add origin ownership challenge, API rate limits, and admin token rotation.
+## Completed in 0.7.0 source — browser console and API abuse control
+- [x] Add same-origin browser console for bootstrap, hostname create/update, list, and delete.
+- [x] Keep admin token in page memory only; do not persist it to browser storage.
+- [x] Add restrictive CSP, no-store, frame denial, and no-referrer headers to console.
+- [x] Add D1-backed per-source-IP API rate limit (60 requests per minute) using keyed IP digests.
+- [x] Add migration for API rate-limit storage.
+- [x] Add console and health endpoint tests.
+- [ ] Verify console and rate limiter on a live Worker + D1 deployment.
+- [ ] Add origin ownership verification and credential rotation/revocation workflow.

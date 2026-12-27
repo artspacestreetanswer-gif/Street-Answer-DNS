@@ -122,6 +122,8 @@ Example (illustrative only; requires an actually delegated parent domain):
 - Cloudflare Worker HTTP reverse proxy for registered project hostnames.
 - D1 registry for hostname → HTTPS upstream mappings.
 - Authenticated API to list, create/update, and delete hostname mappings.
+- Browser console at `/console` for bootstrap and project hostname management.
+- One-time bootstrap API creates the shared wildcard DNS record and Worker route; project subdomains need no individual DNS records.
 - One-time bootstrap API creates the shared wildcard DNS record and wildcard Worker route; project subdomains need no individual DNS records.
 - Strict descendant-of-parent hostname validation; HTTP, credential-bearing, local and common private-IP upstreams are rejected.
 - Audit log for hostname changes.
@@ -131,10 +133,10 @@ Example (illustrative only; requires an actually delegated parent domain):
 1. Obtain a free parent namespace and complete its delegation to a DNS provider you control. Do not use a placeholder or an unapproved domain.
 2. Create a Cloudflare account and a D1 database named `saa-domain-registry`.
 3. Replace the D1 `database_id` in `cloudflare/worker/wrangler.toml`; set `SAA_PARENT_DOMAIN` to the real delegated parent.
-4. From `cloudflare/worker`, run `npm install`, apply D1 migrations, and set the `SAA_ADMIN_TOKEN` and restricted `CF_API_TOKEN` secrets.
+4. From `cloudflare/worker`, run `npm install`, apply D1 migrations, and set the `SAA_ADMIN_TOKEN` and restricted `CF_API_TOKEN` secrets (DNS Edit + Workers Routes Read/Write).
 5. Run `npm test`, then `npx wrangler deploy`.
-6. Call authenticated `POST /v1/bootstrap` to create the shared wildcard DNS record and Worker route.
-7. Register project routes with `POST /v1/hostnames`; all project subdomains use the shared wildcard route.
+6. Open `/console` and initialize wildcard routing with the admin token.
+7. Register project routes with the console or `POST /v1/hostnames`; all project subdomains use the shared wildcard route.
 
 Example request:
 ```sh

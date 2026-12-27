@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isAllowedHostname, normalizeUpstream, ensureWildcardDns, ensureWorkerRoute, bootstrapRouter } from "../src/index.js";
+import worker, { isAllowedHostname, normalizeUpstream, ensureWildcardDns, ensureWorkerRoute, bootstrapRouter } from "../src/index.js";
 test("accepts nested hostnames only under configured parent",()=>{
  assert.equal(isAllowedHostname("suck.projects.example.org","example.org"),true);
  assert.equal(isAllowedHostname("example.org","example.org"),false);
@@ -22,56 +22,37 @@ test("normalizes secure public DNS upstream URLs",()=>{
 });
 test("creates one wildcard proxied DNS record",async()=>{
  const original=globalThis.fetch;let calls=[];
- globalThis.fetch=async(url,options={})=>{
-  calls.push({url:String(url),options});
-  if(!options.method)return Response.json({success:true,result:[]});
-  return Response.json({success:true,result:{id:"wildcard-1",name:"*.example.org",content:"router.workers.dev",proxied:true}});
- };
- try{
-  const result=await ensureWildcardDns({CF_API_TOKEN:"token",CF_ZONE_ID:"zone",SAA_PARENT_DOMAIN:"example.org",SAA_ROUTER_TARGET:"router.workers.dev"});
-  assert.equal(result.name,"*.example.org");assert.equal(result.content,"router.workers.dev");
-  assert.equal(calls[1].options.method,"POST");
-  const payload=JSON.parse(calls[1].options.body);
-  assert.equal(payload.type,"CNAME");assert.equal(payload.proxied,true);
-  assert.equal(payload.comment,"managed-by:saa-domain-router");
- }finally{globalThis.fetch=original;}
+ globalThis.fetch=async(url,options={})=>{calls.push({url:String(url),options});if(!options.method)return Response.json({success:true,result:[]});return Response.json({success:true,result:{id:"wildcard-1",name:"*.example.org",content:"router.workers.dev",proxied:true}});};
+ try{const result=await ensureWildcardDns({CF_API_TOKEN:"token",CF_ZONE_ID:"zone",SAA_PARENT_DOMAIN:"example.org",SAA_ROUTER_TARGET:"router.workers.dev"});assert.equal(result.name,"*.example.org");assert.equal(result.content,"router.workers.dev");assert.equal(calls[1].options.method,"POST");const payload=JSON.parse(calls[1].options.body);assert.equal(payload.type,"CNAME");assert.equal(payload.proxied,true);assert.equal(payload.comment,"managed-by:saa-domain-router");}
+ finally{globalThis.fetch=original;}
 });
 test("does not overwrite an unmanaged wildcard DNS record",async()=>{
- const original=globalThis.fetch;
- globalThis.fetch=async()=>Response.json({success:true,result:[{id:"external",name:"*.example.org",comment:"someone else"}]});
+ const original=globalThis.fetch;globalThis.fetch=async()=>Response.json({success:true,result:[{id:"external",name:"*.example.org",comment:"someone else"}]});
  try{await assert.rejects(()=>ensureWildcardDns({CF_API_TOKEN:"token",CF_ZONE_ID:"zone",SAA_PARENT_DOMAIN:"example.org",SAA_ROUTER_TARGET:"router.workers.dev"}),/not managed by SAA/);}
  finally{globalThis.fetch=original;}
 });
-test("creates wildcard Worker route for the configured script",async()=>{
+test("creates wildcard Worker route for configured script",async()=>{
  const original=globalThis.fetch;let calls=[];
- globalThis.fetch=async(url,options={})=>{
-  calls.push({url:String(url),options});
-  if(!options.method)return Response.json({success:true,result:[]});
-  return Response.json({success:true,result:{id:"route-1",pattern:"*.example.org/*",script:"saa-domain-router"}});
- };
- try{
-  const result=await ensureWorkerRoute({CF_API_TOKEN:"token",CF_ZONE_ID:"zone",SAA_PARENT_DOMAIN:"example.org"});
-  assert.equal(result.pattern,"*.example.org/*");
-  assert.equal(JSON.parse(calls[1].options.body).script,"saa-domain-router");
- }finally{globalThis.fetch=original;}
+ globalThis.fetch=async(url,options={})=>{calls.push({url:String(url),options});if(!options.method)return Response.json({success:true,result:[]});return Response.json({success:true,result:{id:"route-1",pattern:"*.example.org/*",script:"saa-domain-router"}});};
+ try{const result=await ensureWorkerRoute({CF_API_TOKEN:"token",CF_ZONE_ID:"zone",SAA_PARENT_DOMAIN:"example.org"});assert.equal(result.pattern,"*.example.org/*");assert.equal(JSON.parse(calls[1].options.body).script,"saa-domain-router");}
+ finally{globalThis.fetch=original;}
 });
 test("refuses to steal a wildcard route owned by another Worker",async()=>{
- const original=globalThis.fetch;
- globalThis.fetch=async()=>Response.json({success:true,result:[{id:"route-2",pattern:"*.example.org/*",script:"other-worker"}]});
+ const original=globalThis.fetch;globalThis.fetch=async()=>Response.json({success:true,result:[{id:"route-2",pattern:"*.example.org/*",script:"other-worker"}]});
  try{await assert.rejects(()=>ensureWorkerRoute({CF_API_TOKEN:"token",CF_ZONE_ID:"zone",SAA_PARENT_DOMAIN:"example.org"}),/another script/);}
  finally{globalThis.fetch=original;}
 });
-test("bootstrap installs Worker route before publishing wildcard DNS",async()=>{
+test("bootstrap installs route before publishing wildcard DNS",async()=>{
  const original=globalThis.fetch;let calls=[];
- globalThis.fetch=async(url,options={})=>{
-  calls.push({url:String(url),options});
-  if(!options.method)return Response.json({success:true,result:[]});
-  if(String(url).includes("/workers/routes"))return Response.json({success:true,result:{id:"route",pattern:"*.example.org/*",script:"saa-domain-router"}});
-  return Response.json({success:true,result:{id:"dns",name:"*.example.org",content:"router.workers.dev",proxied:true}});
- };
- try{
-  const result=await bootstrapRouter({CF_API_TOKEN:"token",CF_ZONE_ID:"zone",SAA_PARENT_DOMAIN:"example.org",SAA_ROUTER_TARGET:"router.workers.dev"});
-  assert.equal(result.route.pattern,"*.example.org/*");
-  assert.ok(calls.findIndex(x=>x.url.includes("/workers/routes")&&x.options.method==="POST")<calls.findIndex(x=>x.url.includes("/dns_records")&&x.options.method==="POST"));
- }finally{globalThis.fetch=original;}
+ globalThis.fetch=async(url,options={})=>{calls.push({url:String(url),options});if(!options.method)return Response.json({success:true,result:[]});if(String(url).includes("/workers/routes"))return Response.json({success:true,result:{id:"route",pattern:"*.example.org/*",script:"saa-domain-router"}});return Response.json({success:true,result:{id:"dns",name:"*.example.org",content:"router.workers.dev",proxied:true}});};
+ try{const result=await bootstrapRouter({CF_API_TOKEN:"token",CF_ZONE_ID:"zone",SAA_PARENT_DOMAIN:"example.org",SAA_ROUTER_TARGET:"router.workers.dev"});assert.equal(result.route.pattern,"*.example.org/*");assert.ok(calls.findIndex(x=>x.url.includes("/workers/routes")&&x.options.method==="POST")<calls.findIndex(x=>x.url.includes("/dns_records")&&x.options.method==="POST"));}
+ finally{globalThis.fetch=original;}
+});
+test("serves a no-store control console with restrictive security headers",async()=>{
+ const response=await worker.fetch(new Request("https://router.workers.dev/console"),{});
+ assert.equal(response.status,200);assert.match(response.headers.get("content-security-policy"),/default-src 'none'/);assert.equal(response.headers.get("cache-control"),"no-store");assert.match(await response.text(),/SAA Domain Control/);
+});
+test("health endpoint does not require D1 or secrets",async()=>{
+ const response=await worker.fetch(new Request("https://router.workers.dev/healthz"),{});
+ assert.equal(response.status,200);assert.deepEqual(await response.json(),{status:"ok",service:"saa-domain-router",version:"0.7.0"});
 });

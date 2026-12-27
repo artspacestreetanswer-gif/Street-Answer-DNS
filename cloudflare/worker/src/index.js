@@ -1,3 +1,4 @@
+import { CONSOLE_HTML } from "./console.js";
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 const HOP_BY_HOP = new Set(["connection","keep-alive","proxy-authenticate","proxy-authorization","te","trailer","transfer-encoding","upgrade"]);
 const CF_API = "https://api.cloudflare.com/client/v4";
@@ -29,6 +30,15 @@ function authorized(request,env){
  const actual=supplied.slice(7);if(actual.length!==expected.length)return false;
  let mismatch=0;for(let i=0;i<expected.length;i++)mismatch|=expected.charCodeAt(i)^actual.charCodeAt(i);
  return mismatch===0;
+}
+async function rateLimit(request,env){
+ if(!env.DB||!env.SAA_ADMIN_TOKEN)return false;
+ const ip=request.headers.get("cf-connecting-ip")||"unknown";
+ const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(env.SAA_ADMIN_TOKEN+":"+ip));
+ const key=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");
+ const windowStart=Math.floor(Date.now()/60000)*60;
+ const row=await env.DB.prepare("INSERT INTO api_rate_limits (key, window_start, request_count) VALUES (?, ?, 1) ON CONFLICT(key) DO UPDATE SET request_count = CASE WHEN api_rate_limits.window_start = excluded.window_start THEN api_rate_limits.request_count + 1 ELSE 1 END, window_start = excluded.window_start RETURNING request_count").bind(key,windowStart).first();
+ return Number(row?.request_count||0)<=60;
 }
 async function cloudflareRequest(env,path,options={}){
  if(!env.CF_API_TOKEN||!env.CF_ZONE_ID)throw new Error("Cloudflare API is not configured");
@@ -66,14 +76,15 @@ export async function ensureWorkerRoute(env){
  return await cloudflareRequest(env,base,{method:"POST",body:JSON.stringify({pattern,script})});
 }
 export async function bootstrapRouter(env){
- // Install the route first. The wildcard DNS record is published only after the route is ready.
  const route=await ensureWorkerRoute(env);
  const dns=await ensureWildcardDns(env);
  return {route:{pattern:route.pattern,script:route.script},dns:{name:dns.name,target:dns.content,proxied:dns.proxied}};
 }
 async function admin(request,env,url){
- if(!authorized(request,env))return json({error:"Unauthorized"},401);
  if(!env.DB)return json({error:"D1 database binding is missing"},503);
+ let allowed=false;try{allowed=await rateLimit(request,env);}catch{return json({error:"Rate limiter unavailable"},503);}
+ if(!allowed)return json({error:"Rate limit exceeded; retry in the next minute"},429);
+ if(!authorized(request,env))return json({error:"Unauthorized"},401);
  if(request.method==="POST"&&url.pathname==="/v1/bootstrap"){
   try{return json({status:"ready",infrastructure:await bootstrapRouter(env)});}
   catch(error){return json({error:error.message||"Router bootstrap failed"},502);}
@@ -89,8 +100,7 @@ async function admin(request,env,url){
   let upstream;try{upstream=normalizeUpstream(body.upstream);}catch(error){return json({error:error.message},400);}
   const now=new Date().toISOString();
   try{
-   await env.DB.prepare("INSERT INTO hostnames (hostname, upstream, status, created_at, updated_at) VALUES (?, ?, 'active', ?, ?) ON CONFLICT(hostname) DO UPDATE SET upstream=excluded.upstream, status='active', updated_at=excluded.updated_at")
-    .bind(hostname,upstream,now,now).run();
+   await env.DB.prepare("INSERT INTO hostnames (hostname, upstream, status, created_at, updated_at) VALUES (?, ?, 'active', ?, ?) ON CONFLICT(hostname) DO UPDATE SET upstream=excluded.upstream, status='active', updated_at=excluded.updated_at").bind(hostname,upstream,now,now).run();
    await env.DB.prepare("INSERT INTO audit_log (action, hostname, detail, created_at) VALUES ('hostname.upsert', ?, ?, ?)").bind(hostname,upstream,now).run();
    return json({hostname,upstream,status:"active",routing:"wildcard Worker route"},201);
   }catch{return json({error:"Could not save hostname mapping"},500);}
@@ -112,8 +122,7 @@ async function proxy(request,env,hostname){
  const row=await env.DB.prepare("SELECT upstream FROM hostnames WHERE hostname = ? AND status = 'active'").bind(hostname).first();
  if(!row)return new Response("SAA hostname not provisioned",{status:404});
  const destination=new URL(row.upstream),incoming=new URL(request.url);
- const basePath=destination.pathname.replace(/\/$/,"");
- destination.pathname=basePath+incoming.pathname;
+ destination.pathname=destination.pathname.replace(/\/$/,"")+incoming.pathname;
  destination.search=incoming.search;
  const headers=new Headers(request.headers);
  for(const name of HOP_BY_HOP)headers.delete(name);
@@ -128,7 +137,12 @@ async function proxy(request,env,hostname){
 export default{
  async fetch(request,env){
   const url=new URL(request.url);
-  if(url.pathname==="/healthz")return json({status:"ok",service:"saa-domain-router",version:"0.6.0"});
+  if(url.pathname==="/healthz")return json({status:"ok",service:"saa-domain-router",version:"0.7.0"});
+  if(url.pathname==="/"||url.pathname==="/console")return new Response(CONSOLE_HTML,{headers:{
+   "content-type":"text/html; charset=utf-8","cache-control":"no-store",
+   "content-security-policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+   "x-content-type-options":"nosniff","referrer-policy":"no-referrer","x-frame-options":"DENY"
+  }});
   if(url.pathname.startsWith("/v1/"))return admin(request,env,url);
   const hostname=normalizeHostname(request.headers.get("host")||url.hostname);
   if(!isAllowedHostname(hostname,env.SAA_PARENT_DOMAIN))return new Response("Unknown SAA domain",{status:404});

@@ -115,3 +115,23 @@ Add ownership verification and abuse controls before exposing hostname registrat
 
 ### Next action
 Run the first live bootstrap after SAA has an authorized Cloudflare zone, token, D1 database, and delegated parent domain. Do not label the public platform operational before independent DNS/TLS checks pass.
+## Milestone 0.7.0 — browser console and API abuse control
+
+### Completed in source
+- [x] Add browser console for bootstrap and project hostname management.
+- [x] Admin token remains in memory only; no localStorage/sessionStorage.
+- [x] Apply CSP, no-store, anti-framing, and referrer protections.
+- [x] Add per-IP D1-backed limit of 60 API requests per minute.
+- [x] Add D1 migration for rate-limit counters.
+- [x] Add console and health endpoint tests.
+- [x] Update README, roadmap, and checklist.
+
+### External verification still required
+- [ ] Deploy Worker and D1 to an authorized Cloudflare account.
+- [ ] Verify browser console on the deployed HTTPS endpoint.
+- [ ] Verify rate limiting with real requests.
+- [ ] Verify wildcard DNS, Worker routing, TLS, and upstream behavior from an independent network.
+- [ ] Add origin ownership verification and token rotation/revocation.
+
+### Next action
+Run a live deployment only after the delegated parent domain and Cloudflare account resources are available. No public domain or live service is claimed active before those checks.
