@@ -1,0 +1,13 @@
+name = "saa-domain-router"
+main = "src/index.js"
+compatibility_date = "2026-12-27"
+workers_dev = true
+
+[vars]
+SAA_PARENT_DOMAIN = "SET_AFTER_FREE_PARENT_DOMAIN_IS_DELEGATED"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "saa-domain-registry"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+migrations_dir = "migrations"
