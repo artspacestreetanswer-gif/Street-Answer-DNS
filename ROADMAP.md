@@ -108,3 +108,8 @@ SAA Domain is evolving from a DNS inventory into a domain platform: a stable pro
 - [x] Route every project hostname path, including root and `/v1/*`, to its registered upstream.
 - [x] Add regression tests preventing the console from hijacking project homepages or exposing management endpoints.
 - [x] Remove duplicated capability entry in the root README.
+
+## Completed in 0.8.2 source — regression test corrections
+- [x] Align health endpoint version assertion with Worker release version.
+- [x] Assert the expected unavailable-registry response when a project route is tested without D1.
+- [x] Keep CI regression coverage for control-plane isolation.

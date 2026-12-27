@@ -54,7 +54,7 @@ test("serves a no-store control console with restrictive security headers",async
 });
 test("health endpoint does not require D1 or secrets",async()=>{
  const response=await worker.fetch(new Request("https://router.workers.dev/healthz"),{SAA_ROUTER_TARGET:"router.workers.dev"});
- assert.equal(response.status,200);assert.deepEqual(await response.json(),{status:"ok",service:"saa-domain-router",version:"0.7.0"});
+ assert.equal(response.status,200);assert.deepEqual(await response.json(),{status:"ok",service:"saa-domain-router",version:"0.8.1"});
 });
 
 test("proxy preserves the public hostname on same-origin redirects",async()=>{
@@ -96,7 +96,7 @@ test("project root is proxied instead of showing the admin console",async()=>{
 });
 test("management API is not exposed on project hostnames",async()=>{
  const response=await worker.fetch(new Request("https://suck.example.org/v1/hostnames"),{SAA_PARENT_DOMAIN:"example.org",SAA_ROUTER_TARGET:"router.workers.dev"});
- assert.equal(response.status,502);
+ assert.equal(response.status,503);
 });
 test("admin console and API are scoped to the router workers.dev host",async()=>{
  const response=await worker.fetch(new Request("https://router.workers.dev/console"),{SAA_ROUTER_TARGET:"router.workers.dev"});

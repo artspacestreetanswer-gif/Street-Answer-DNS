@@ -163,3 +163,14 @@ Run a live deployment only after the delegated parent domain and Cloudflare acco
 - [ ] Verify project homepage and app routes against a real origin.
 - [ ] Verify admin console only on the router workers.dev endpoint after deployment.
 - [ ] Complete live wildcard DNS/TLS tests after account and delegated zone setup.
+
+## Milestone 0.8.2 — CI regression test corrections
+
+### Completed
+- [x] Correct Worker health version expectation.
+- [x] Correct isolated project-route test expectation when D1 is intentionally absent.
+- [x] Update roadmap and checklist.
+
+### Remaining
+- [ ] Confirm all CI jobs pass on the new main commit.
+- [ ] Live deployment and DNS/TLS verification remain blocked on external account/domain prerequisites.
