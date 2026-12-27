@@ -48,3 +48,19 @@
 
 ## Release rule
 Never mark public DNS, domain ownership, TLS, DNSSEC, redundancy, or propagation complete based only on local tests. The `verify` API queries `_saa-verify` through a recursive resolver. This is a resolver-based ownership check, not proof of parent-zone delegation or global propagation; validate independently before production.
+
+
+## Completed in 0.4.0 (cloud routing foundation)
+- [x] Add Cloudflare Worker reverse-proxy runtime for project hostnames.
+- [x] Add D1 schema for hostname registry and routing audit log.
+- [x] Add authenticated hostname list/upsert/delete API.
+- [x] Validate that provisioned hostnames are strict descendants of the configured parent namespace.
+- [x] Require HTTPS upstreams and reject credentials and common local/private targets.
+- [x] Add unit tests for hostname and upstream validation.
+- [x] Document deployment prerequisites and provider setup.
+- [ ] Verify Worker + D1 deployment on a real free account and test external wildcard routing.
+- [ ] Add integration tests against a disposable D1 database and live upstream fixture.
+- [ ] Add route ownership verification, rate limiting, per-project credentials, and hostname lifecycle controls.
+
+## Updated platform direction
+SAA Domain is evolving from a DNS inventory into a domain platform: a stable project hostname is mapped to a changeable HTTPS deployment origin. The parent namespace must be genuinely registered/delegated; software cannot mint public TLDs or claim unowned domains. The Worker router is a cloud data-plane component, while the existing Python service remains available as a self-hosted DNS management control plane.

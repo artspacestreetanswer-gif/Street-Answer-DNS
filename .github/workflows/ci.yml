@@ -22,3 +22,6 @@ jobs:
         run: python -m compileall -q saa_domain tests
       - name: Check dashboard JavaScript
         run: node --check apps/dashboard/app.js
+      - name: Test Cloudflare Worker router
+        working-directory: cloudflare/worker
+        run: node --test
