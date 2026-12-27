@@ -17,7 +17,7 @@ node --test
 - Secret `CF_API_TOKEN`: restricted token with Zone DNS Edit, Workers Routes Read, and Workers Routes Write for this zone.
 
 ## Console
-Open `https://<router-host>/console`. Enter the admin token; it stays in page memory and is not written to browser storage. Use the console to initialize wildcard routing, register/update project hostnames, inspect mappings, and delete mappings. The token remains a privileged credential; use it only on a trusted device and HTTPS origin.
+Open `https://<router-host>/console`. The console and management API are served only on the router's own `workers.dev` hostname; project hostnames proxy every path, including `/` and `/v1/*`, to their registered upstream. Enter the admin token; it stays in page memory and is not written to browser storage. Use the console to initialize wildcard routing, register/update project hostnames, inspect mappings, and delete mappings. The token remains a privileged credential; use it only on a trusted device and HTTPS origin.
 
 ## One-time bootstrap
 Deploy the Worker to `workers.dev`, apply D1 migrations, configure variables and secrets, then call `POST /v1/bootstrap` from the console or API. Bootstrap installs one wildcard Worker route (`*.<parent>/*`) and one proxied wildcard CNAME (`*.<parent>` → router `workers.dev`). It creates the Worker route before publishing wildcard DNS. Existing wildcard records/routes owned by another service are never overwritten. Run it again safely after configuration changes.

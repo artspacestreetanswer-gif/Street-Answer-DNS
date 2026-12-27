@@ -123,7 +123,6 @@ Example (illustrative only; requires an actually delegated parent domain):
 - D1 registry for hostname → HTTPS upstream mappings.
 - Authenticated API to list, create/update, and delete hostname mappings.
 - Browser console at `/console` for bootstrap and project hostname management.
-- One-time bootstrap API creates the shared wildcard DNS record and Worker route; project subdomains need no individual DNS records.
 - One-time bootstrap API creates the shared wildcard DNS record and wildcard Worker route; project subdomains need no individual DNS records.
 - Strict descendant-of-parent hostname validation; HTTP, credential-bearing, local and common private-IP upstreams are rejected.
 - Audit log for hostname changes.

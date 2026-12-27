@@ -141,14 +141,18 @@ async function proxy(request,env,hostname){
 export default{
  async fetch(request,env){
   const url=new URL(request.url);
-  if(url.pathname==="/healthz")return json({status:"ok",service:"saa-domain-router",version:"0.7.0"});
-  if(url.pathname==="/"||url.pathname==="/console")return new Response(CONSOLE_HTML,{headers:{
-   "content-type":"text/html; charset=utf-8","cache-control":"no-store",
-   "content-security-policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
-   "x-content-type-options":"nosniff","referrer-policy":"no-referrer","x-frame-options":"DENY"
-  }});
-  if(url.pathname.startsWith("/v1/"))return admin(request,env,url);
   const hostname=normalizeHostname(request.headers.get("host")||url.hostname);
+  const controlHost=normalizeHostname(env.SAA_ROUTER_TARGET);
+  if(controlHost&&hostname===controlHost){
+   if(url.pathname==="/healthz")return json({status:"ok",service:"saa-domain-router",version:"0.8.1"});
+   if(url.pathname==="/"||url.pathname==="/console")return new Response(CONSOLE_HTML,{headers:{
+    "content-type":"text/html; charset=utf-8","cache-control":"no-store",
+    "content-security-policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    "x-content-type-options":"nosniff","referrer-policy":"no-referrer","x-frame-options":"DENY"
+   }});
+   if(url.pathname.startsWith("/v1/"))return admin(request,env,url);
+   return new Response("Not found",{status:404});
+  }
   if(!isAllowedHostname(hostname,env.SAA_PARENT_DOMAIN))return new Response("Unknown SAA domain",{status:404});
   try{return await proxy(request,env,hostname);}catch{return new Response("SAA upstream unavailable",{status:502});}
  }

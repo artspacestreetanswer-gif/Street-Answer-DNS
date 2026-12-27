@@ -102,3 +102,9 @@ SAA Domain is evolving from a DNS inventory into a domain platform: a stable pro
 - [x] Preserve incoming request protocol in trusted `X-Forwarded-Proto`.
 - [x] Add regression tests for redirect rewriting and spoofed forwarding headers.
 - [ ] Verify redirects against real Vercel/Pages deployments and test cookie-domain behavior.
+
+## Completed in 0.8.1 source — control-plane isolation
+- [x] Restrict console, health, and management API to the router's own workers.dev hostname.
+- [x] Route every project hostname path, including root and `/v1/*`, to its registered upstream.
+- [x] Add regression tests preventing the console from hijacking project homepages or exposing management endpoints.
+- [x] Remove duplicated capability entry in the root README.

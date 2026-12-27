@@ -49,11 +49,11 @@ test("bootstrap installs route before publishing wildcard DNS",async()=>{
  finally{globalThis.fetch=original;}
 });
 test("serves a no-store control console with restrictive security headers",async()=>{
- const response=await worker.fetch(new Request("https://router.workers.dev/console"),{});
+ const response=await worker.fetch(new Request("https://router.workers.dev/console"),{SAA_ROUTER_TARGET:"router.workers.dev"});
  assert.equal(response.status,200);assert.match(response.headers.get("content-security-policy"),/default-src 'none'/);assert.equal(response.headers.get("cache-control"),"no-store");assert.match(await response.text(),/SAA Domain Control/);
 });
 test("health endpoint does not require D1 or secrets",async()=>{
- const response=await worker.fetch(new Request("https://router.workers.dev/healthz"),{});
+ const response=await worker.fetch(new Request("https://router.workers.dev/healthz"),{SAA_ROUTER_TARGET:"router.workers.dev"});
  assert.equal(response.status,200);assert.deepEqual(await response.json(),{status:"ok",service:"saa-domain-router",version:"0.7.0"});
 });
 
@@ -82,4 +82,24 @@ test("proxy does not trust caller-supplied forwarding headers",async()=>{
   assert.equal(outbound.headers.get("x-forwarded-proto"),"https");
   assert.equal(outbound.headers.get("forwarded"),null);
  }finally{globalThis.fetch=original;}
+});
+
+test("project root is proxied instead of showing the admin console",async()=>{
+ const original=globalThis.fetch;let outbound;
+ globalThis.fetch=async(input)=>{outbound=input;return new Response("project home");};
+ const db={prepare(){return {bind(){return {first:async()=>({upstream:"https://origin.vercel.app"})}}}}};
+ try{
+  const response=await worker.fetch(new Request("https://suck.example.org/"),{DB:db,SAA_PARENT_DOMAIN:"example.org",SAA_ROUTER_TARGET:"router.workers.dev"});
+  assert.equal(await response.text(),"project home");
+  assert.equal(new URL(outbound.url).hostname,"origin.vercel.app");
+ }finally{globalThis.fetch=original;}
+});
+test("management API is not exposed on project hostnames",async()=>{
+ const response=await worker.fetch(new Request("https://suck.example.org/v1/hostnames"),{SAA_PARENT_DOMAIN:"example.org",SAA_ROUTER_TARGET:"router.workers.dev"});
+ assert.equal(response.status,502);
+});
+test("admin console and API are scoped to the router workers.dev host",async()=>{
+ const response=await worker.fetch(new Request("https://router.workers.dev/console"),{SAA_ROUTER_TARGET:"router.workers.dev"});
+ assert.equal(response.status,200);
+ assert.match(await response.text(),/SAA Domain Control/);
 });

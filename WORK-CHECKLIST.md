@@ -149,3 +149,17 @@ Run a live deployment only after the delegated parent domain and Cloudflare acco
 - [ ] Test real redirects and cookie behavior against SAA project origins.
 - [ ] Verify full login/session flows on projects moved behind SAA hostnames.
 - [ ] Complete live DNS/TLS/Worker checks after zone credentials are available.
+
+## Milestone 0.8.1 — control-plane isolation
+
+### Completed in source
+- [x] Console, health, and admin API are only available on router workers.dev hostname.
+- [x] Project hostnames proxy root and all non-control paths to registered upstreams.
+- [x] Add tests for project root routing and admin API isolation.
+- [x] Correct root README duplicate capability line.
+- [x] Update roadmap and checklist.
+
+### Remaining external verification
+- [ ] Verify project homepage and app routes against a real origin.
+- [ ] Verify admin console only on the router workers.dev endpoint after deployment.
+- [ ] Complete live wildcard DNS/TLS tests after account and delegated zone setup.
