@@ -107,3 +107,40 @@ All routes except `/api/health` and `/api/login` require a session. State-changi
 
 ## Roadmap
 See `ROADMAP.md`. Feature status is also available from `GET /api/health`.
+
+
+## SAA Universal Domain Platform (Cloud Router — 0.1.0)
+
+The Cloudflare Worker implementation in `cloudflare/worker/` adds a provider-backed routing layer to the existing DNS control plane. It is designed for a free delegated parent namespace: SAA registers project hostnames under that parent and maps each hostname to an HTTPS deployment origin. A project can move hosting providers by updating its upstream while keeping its public hostname unchanged.
+
+Example (illustrative only; requires an actually delegated parent domain):
+
+- `suck.<SAA_PARENT_DOMAIN>` → `https://suck-movements-record.vercel.app`
+- `ifj.<SAA_PARENT_DOMAIN>` → `https://ifj-community.pages.dev`
+
+### Cloud Router capabilities
+- Cloudflare Worker HTTP reverse proxy for registered project hostnames.
+- D1 registry for hostname → HTTPS upstream mappings.
+- Authenticated API to list, create/update, and delete hostname mappings.
+- Strict descendant-of-parent hostname validation; HTTP, credential-bearing, local and common private-IP upstreams are rejected.
+- Audit log for hostname changes.
+- Health endpoint at `/healthz`.
+
+### Deploying the router
+1. Obtain a free parent namespace and complete its delegation to a DNS provider you control. Do not use a placeholder or an unapproved domain.
+2. Create a Cloudflare account and a D1 database named `saa-domain-registry`.
+3. Replace the D1 `database_id` in `cloudflare/worker/wrangler.toml`; set `SAA_PARENT_DOMAIN` to the real delegated parent.
+4. From `cloudflare/worker`, run `npm install`, `npx wrangler d1 migrations apply saa-domain-registry --remote`, and `npx wrangler secret put SAA_ADMIN_TOKEN` using a random secret of at least 32 characters.
+5. Run `npm test`, then `npx wrangler deploy`.
+6. Configure a wildcard DNS record and Worker route for the delegated parent (for example `*.<parent>/*`) using the provider's dashboard. Verify TLS and external DNS resolution before announcing hostnames.
+7. Register project routes with `POST /v1/hostnames` using the admin bearer token.
+
+Example request:
+```sh
+curl -X POST "https://<router-host>/v1/hostnames" \\
+  -H "Authorization: Bearer $SAA_ADMIN_TOKEN" \\
+  -H "Content-Type: application/json" \\
+  -d '{"hostname":"suck.<parent>","upstream":"https://suck-movements-record.vercel.app"}'
+```
+
+The Worker and D1 are the routing/control-plane runtime; the existing Python application remains the standalone DNS inventory and PowerDNS management implementation. No public domain, wildcard certificate, registrar authority, or deployment is claimed active by this source change. The free-plan limits and current provider account eligibility must be checked at deployment time.

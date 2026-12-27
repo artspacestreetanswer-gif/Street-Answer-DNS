@@ -1,0 +1,12 @@
+{
+  "name": "@streetanswer/saa-domain-router",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "deploy": "wrangler deploy",
+    "db:migrate:local": "wrangler d1 migrations apply saa-domain-registry --local",
+    "db:migrate:remote": "wrangler d1 migrations apply saa-domain-registry --remote"
+  },
+  "devDependencies": { "wrangler": "^4.0.0" }
+}

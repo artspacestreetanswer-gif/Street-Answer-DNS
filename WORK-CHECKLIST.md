@@ -40,3 +40,52 @@
 
 ### Next action
 Add disposable real-PowerDNS integration tests, zone parser validation, and DNS TXT timeout/malformed-response coverage. Do not claim public DNS readiness until two external authoritative servers and registrar delegation are tested. Keep public authority disabled until external infrastructure is proven.
+
+
+## Milestone 0.4.0 — Cloud routing foundation
+
+### Completed in source
+- [x] Add Cloudflare Worker universal HTTP router.
+- [x] Add D1 hostname registry and audit schema.
+- [x] Add authenticated hostname registry API (list, upsert, delete).
+- [x] Enforce configured parent-domain boundary for public hostnames.
+- [x] Require HTTPS deployment origins and reject common private/local targets.
+- [x] Add Node.js validation tests.
+- [x] Add deployment and operational documentation.
+- [x] Update CI to run the Worker test suite.
+
+### Not yet verified / external actions
+- [ ] Create Cloudflare account resources and D1 database.
+- [ ] Set real delegated parent domain and secret values in deployment environment.
+- [ ] Deploy Worker and apply remote D1 migration.
+- [ ] Configure wildcard DNS + Worker route.
+- [ ] Verify TLS, DNS propagation, and proxy behavior from an independent network.
+- [ ] Connect actual SAA project deployments and confirm hostname stability after changing an upstream.
+
+### Next engineering actions
+1. Add end-to-end Worker tests with a D1-compatible test harness.
+2. Add ownership challenge and per-project access controls.
+3. Add hostname status/disable and safe upstream update workflow.
+4. Integrate the existing Python DNS control plane with the cloud hostname registry without duplicating source-of-truth data.
+
+## Milestone 0.5.0 — managed DNS provisioning
+
+### Completed in source
+- [x] Cloudflare DNS API integration for proxied CNAME provisioning.
+- [x] SAA ownership marker on managed records.
+- [x] Conflict protection: never overwrite a pre-existing unmanaged DNS record.
+- [x] Safe deletion limited to SAA-managed DNS records.
+- [x] Store DNS record ID with hostname registry entry.
+- [x] Mocked tests for create, conflict, and delete flows.
+- [x] Document required zone ID, router target, and restricted DNS API token.
+- [x] Update roadmap and checklist.
+
+### Remaining verification
+- [ ] Test against a real disposable Cloudflare zone and confirm CNAME target/proxy behavior.
+- [ ] Deploy Worker + D1 on an authorized account.
+- [ ] Acquire/delegate free parent namespace and verify authoritative DNS.
+- [ ] Verify HTTPS certificate issuance and request routing externally.
+- [ ] Add abuse controls: per-IP rate limits, project credentials, hostname verification, and operation quotas.
+
+### Next action
+Add ownership verification and abuse controls before exposing hostname registration beyond the trusted SAA administrator.
