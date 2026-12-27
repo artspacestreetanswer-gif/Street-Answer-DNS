@@ -67,3 +67,25 @@ Add disposable real-PowerDNS integration tests, zone parser validation, and DNS 
 2. Add ownership challenge and per-project access controls.
 3. Add hostname status/disable and safe upstream update workflow.
 4. Integrate the existing Python DNS control plane with the cloud hostname registry without duplicating source-of-truth data.
+
+## Milestone 0.5.0 — managed DNS provisioning
+
+### Completed in source
+- [x] Cloudflare DNS API integration for proxied CNAME provisioning.
+- [x] SAA ownership marker on managed records.
+- [x] Conflict protection: never overwrite a pre-existing unmanaged DNS record.
+- [x] Safe deletion limited to SAA-managed DNS records.
+- [x] Store DNS record ID with hostname registry entry.
+- [x] Mocked tests for create, conflict, and delete flows.
+- [x] Document required zone ID, router target, and restricted DNS API token.
+- [x] Update roadmap and checklist.
+
+### Remaining verification
+- [ ] Test against a real disposable Cloudflare zone and confirm CNAME target/proxy behavior.
+- [ ] Deploy Worker + D1 on an authorized account.
+- [ ] Acquire/delegate free parent namespace and verify authoritative DNS.
+- [ ] Verify HTTPS certificate issuance and request routing externally.
+- [ ] Add abuse controls: per-IP rate limits, project credentials, hostname verification, and operation quotas.
+
+### Next action
+Add ownership verification and abuse controls before exposing hostname registration beyond the trusted SAA administrator.

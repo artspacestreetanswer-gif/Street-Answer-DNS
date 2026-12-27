@@ -64,3 +64,13 @@ Never mark public DNS, domain ownership, TLS, DNSSEC, redundancy, or propagation
 
 ## Updated platform direction
 SAA Domain is evolving from a DNS inventory into a domain platform: a stable project hostname is mapped to a changeable HTTPS deployment origin. The parent namespace must be genuinely registered/delegated; software cannot mint public TLDs or claim unowned domains. The Worker router is a cloud data-plane component, while the existing Python service remains available as a self-hosted DNS management control plane.
+
+## Completed in 0.5.0 source — managed DNS provisioning
+- [x] Create/update proxied CNAME records through the Cloudflare DNS API during hostname provisioning.
+- [x] Mark SAA-managed records and refuse to overwrite records not owned by SAA.
+- [x] Delete only DNS records carrying the SAA ownership marker.
+- [x] Persist Cloudflare DNS record IDs in D1.
+- [x] Add mocked API tests for record creation, conflict protection, and safe deletion.
+- [ ] Verify DNS API operations against a real disposable Cloudflare zone.
+- [ ] Add rate limiting, hostname ownership challenge, and per-project credentials.
+- [ ] Verify end-to-end routing and TLS using an actually delegated parent domain.

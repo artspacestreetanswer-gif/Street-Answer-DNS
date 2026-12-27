@@ -1,34 +1,40 @@
 # SAA Cloud Domain Router
 
-This Worker is the HTTP data plane for stable SAA project hostnames. It does not register a public domain or create DNS delegations. It accepts requests for hostnames beneath `SAA_PARENT_DOMAIN`, looks up the configured HTTPS origin in D1, and proxies the request.
+HTTP routing and DNS provisioning data plane for stable SAA project hostnames.
 
 ## Local tests
-
 ```sh
 node --test
 ```
 
-## Required bindings and secrets
-
+## Required bindings, variables, and secrets
 - D1 binding: `DB`
-- Variable: `SAA_PARENT_DOMAIN` — real delegated parent namespace, no wildcard prefix.
-- Secret: `SAA_ADMIN_TOKEN` — random value with at least 32 characters.
+- `SAA_PARENT_DOMAIN`: real delegated parent namespace.
+- `SAA_ROUTER_TARGET`: router's `workers.dev` hostname, without scheme.
+- Secret `SAA_ADMIN_TOKEN`: random value of at least 32 characters.
+- Secret `CF_API_TOKEN`: Cloudflare API token scoped to DNS Edit for the target zone.
+- `CF_ZONE_ID`: ID of the parent zone.
+
+## DNS provisioning
+When a hostname is registered, the Worker creates or updates a proxied CNAME pointing to `SAA_ROUTER_TARGET`. The DNS record is tagged with `managed-by:saa-domain-router`. Existing records without this marker are never overwritten. Deletion removes only a record carrying the SAA ownership marker. The parent zone must already be active in the Cloudflare account and the Worker must be deployed before provisioning project hostnames.
 
 ## API
-
 All management endpoints require `Authorization: Bearer <SAA_ADMIN_TOKEN>`.
-
 - `GET /v1/hostnames`
-- `POST /v1/hostnames` with JSON `{"hostname":"suck.example.org","upstream":"https://origin.vercel.app"}`
+- `POST /v1/hostnames` JSON: `{"hostname":"suck.example.org","upstream":"https://origin.vercel.app"}`
 - `DELETE /v1/hostnames/<hostname>`
-- `GET /healthz` (public health check)
+- `GET /healthz`
 
-The hostname must be a strict subdomain of the configured parent. Upstreams must be HTTPS. Never place the admin token in browser code or commit it to Git.
+Hostnames must be strict descendants of `SAA_PARENT_DOMAIN`; upstreams must use HTTPS. Never put tokens in browser code or commit them to Git. Cloudflare token should be restricted to the parent zone and DNS Edit permission.
 
-## Wildcard routing
+## Deployment sequence
+1. Obtain and delegate a free parent namespace to a Cloudflare zone controlled by SAA.
+2. Create D1 database `saa-domain-registry` and set its ID in `wrangler.toml`.
+3. Deploy the Worker once to obtain its `workers.dev` hostname.
+4. Set `SAA_PARENT_DOMAIN` and `SAA_ROUTER_TARGET` in `wrangler.toml`.
+5. Set `CF_ZONE_ID` as a variable and add secrets `SAA_ADMIN_TOKEN` and `CF_API_TOKEN`.
+6. Apply migrations: `npx wrangler d1 migrations apply saa-domain-registry --remote`.
+7. Deploy again and verify `/healthz`.
+8. Provision a project hostname through the API. Test DNS resolution and TLS externally.
 
-After deployment, attach a wildcard DNS record and Worker route for `*.<parent>/*`. Configure the apex separately if needed. The exact DNS target and route setup depend on the selected parent-domain DNS provider. Test the route externally before using it for production traffic.
-
-## Important limits
-
-The first release is a minimal reverse proxy and hostname registry. It does not yet provide user accounts, project-scoped API keys, custom origin health checks, websocket proxy guarantees, automatic DNS record provisioning, registrar integration, DNSSEC, or multi-region failover. Redirects from upstreams are passed through as-is. Use trusted origins only.
+This release does not register public domains, obtain parent delegation, provide registrar integration, implement DNSSEC, or guarantee WebSocket proxy support. Do not announce a hostname until external DNS and TLS checks pass.
