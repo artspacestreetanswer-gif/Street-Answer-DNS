@@ -127,10 +127,14 @@ async function proxy(request,env,hostname){
  const headers=new Headers(request.headers);
  for(const name of HOP_BY_HOP)headers.delete(name);
  for(const name of ["host","x-forwarded-host","x-forwarded-proto","x-forwarded-for","forwarded"])headers.delete(name);
- headers.set("x-forwarded-host",hostname);headers.set("x-forwarded-proto","https");
+ headers.set("x-forwarded-host",hostname);headers.set("x-forwarded-proto",incoming.protocol.slice(0,-1));
  const upstreamRequest=new Request(destination,{method:request.method,headers,body:["GET","HEAD"].includes(request.method)?undefined:request.body,redirect:"manual"});
  const response=await fetch(upstreamRequest),responseHeaders=new Headers(response.headers);
  for(const name of HOP_BY_HOP)responseHeaders.delete(name);
+ const location=responseHeaders.get("location");
+ if(location&&[301,302,303,307,308].includes(response.status)){
+  try{const redirected=new URL(location,destination);if(redirected.origin===destination.origin){redirected.protocol=incoming.protocol;redirected.host=hostname;responseHeaders.set("location",redirected.toString());}}catch{}
+ }
  responseHeaders.set("x-saa-routed-host",hostname);
  return new Response(response.body,{status:response.status,statusText:response.statusText,headers:responseHeaders});
 }

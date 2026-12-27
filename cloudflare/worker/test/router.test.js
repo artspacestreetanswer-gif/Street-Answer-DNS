@@ -56,3 +56,30 @@ test("health endpoint does not require D1 or secrets",async()=>{
  const response=await worker.fetch(new Request("https://router.workers.dev/healthz"),{});
  assert.equal(response.status,200);assert.deepEqual(await response.json(),{status:"ok",service:"saa-domain-router",version:"0.7.0"});
 });
+
+test("proxy preserves the public hostname on same-origin redirects",async()=>{
+ const original=globalThis.fetch;let outbound;
+ globalThis.fetch=async(input)=>{
+  outbound=input;
+  return new Response(null,{status:302,headers:{location:"https://origin.vercel.app/base/login?next=%2F"}});
+ };
+ const db={prepare(sql){return {bind(){return {first:async()=>({upstream:"https://origin.vercel.app/base"})}}}}};
+ try{
+  const response=await worker.fetch(new Request("https://suck.example.org/"),{DB:db,SAA_PARENT_DOMAIN:"example.org"});
+  assert.equal(response.status,302);
+  assert.equal(response.headers.get("location"),"https://suck.example.org/base/login?next=%2F");
+  assert.equal(outbound.headers.get("x-forwarded-host"),"suck.example.org");
+  assert.equal(outbound.headers.get("x-forwarded-proto"),"https");
+ }finally{globalThis.fetch=original;}
+});
+test("proxy does not trust caller-supplied forwarding headers",async()=>{
+ const original=globalThis.fetch;let outbound;
+ globalThis.fetch=async(input)=>{outbound=input;return new Response("ok");};
+ const db={prepare(){return {bind(){return {first:async()=>({upstream:"https://origin.vercel.app"})}}}}};
+ try{
+  await worker.fetch(new Request("https://suck.example.org/",{headers:{"x-forwarded-host":"evil.example","x-forwarded-proto":"http","forwarded":"for=attacker"}}),{DB:db,SAA_PARENT_DOMAIN:"example.org"});
+  assert.equal(outbound.headers.get("x-forwarded-host"),"suck.example.org");
+  assert.equal(outbound.headers.get("x-forwarded-proto"),"https");
+  assert.equal(outbound.headers.get("forwarded"),null);
+ }finally{globalThis.fetch=original;}
+});

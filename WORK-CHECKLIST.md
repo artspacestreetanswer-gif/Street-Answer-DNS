@@ -135,3 +135,17 @@ Run the first live bootstrap after SAA has an authorized Cloudflare zone, token,
 
 ### Next action
 Run a live deployment only after the delegated parent domain and Cloudflare account resources are available. No public domain or live service is claimed active before those checks.
+
+## Milestone 0.8.0 — stable-origin redirect behavior
+
+### Completed in source
+- [x] Rewrite same-origin upstream redirects back to the stable SAA hostname.
+- [x] Set forwarded protocol from the actual incoming request.
+- [x] Test same-origin redirect rewriting.
+- [x] Test that caller-supplied forwarding headers are discarded.
+- [x] Update Worker documentation, roadmap, and checklist.
+
+### Remaining external verification
+- [ ] Test real redirects and cookie behavior against SAA project origins.
+- [ ] Verify full login/session flows on projects moved behind SAA hostnames.
+- [ ] Complete live DNS/TLS/Worker checks after zone credentials are available.

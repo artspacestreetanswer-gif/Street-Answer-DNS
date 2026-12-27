@@ -41,4 +41,4 @@ Project creation writes the hostname → upstream mapping in D1. It does not cre
 6. Deploy again, then open `/console` and initialize wildcard routing.
 7. Register a project hostname, then test from an independent network.
 
-This project does not register public domains or obtain parent delegation. A public hostname is not ready until the parent zone is delegated, the Worker route and wildcard DNS exist, and TLS/routing are externally verified. WebSocket proxy behavior and complex origin-specific redirect/cookie rewriting are not guaranteed.
+This project does not register public domains or obtain parent delegation. A public hostname is not ready until the parent zone is delegated, the Worker route and wildcard DNS exist, and TLS/routing are externally verified. Same-origin HTTP redirects are rewritten back to the public SAA hostname. Cookie-domain rewriting, WebSocket proxy behavior, and complex origin-specific redirect flows are not guaranteed.

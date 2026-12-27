@@ -96,3 +96,9 @@ SAA Domain is evolving from a DNS inventory into a domain platform: a stable pro
 - [x] Add console and health endpoint tests.
 - [ ] Verify console and rate limiter on a live Worker + D1 deployment.
 - [ ] Add origin ownership verification and credential rotation/revocation workflow.
+
+## Completed in 0.8.0 source — stable-origin redirect behavior
+- [x] Rewrite same-origin upstream redirects to the stable public SAA hostname.
+- [x] Preserve incoming request protocol in trusted `X-Forwarded-Proto`.
+- [x] Add regression tests for redirect rewriting and spoofed forwarding headers.
+- [ ] Verify redirects against real Vercel/Pages deployments and test cookie-domain behavior.
